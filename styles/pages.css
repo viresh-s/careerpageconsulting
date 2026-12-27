@@ -1,4 +1,125 @@
 @import '../index.css';
 
+:root {
+  --cpc-mist: #f5f5f5;
+  --cpc-sky-soft: #e5f3ff;
+  --cpc-periwinkle: #aec7ff;
+  --cpc-bloom: #7fc5ff;
+  --cpc-cobalt: #1553e0;
+  --cpc-royal: #0742c9;
+}
+
 @keyframes slideUpSheet { from { opacity:0; transform:translateY(24px) } to { opacity:1; transform:translateY(0) } }
 .animate-slide-up-sheet { animation:slideUpSheet .28s ease-out forwards }
+
+/* Airy radial washes derived from the footer artwork (#F5F5F5 -> #AEC7FF -> #1553E0 / #7FC5FF)
+   kept whisper-light so headers and panels read as open skylight rather than a heavy footer. */
+.job-hero-wash {
+  background-color: #ffffff;
+  background-image:
+    radial-gradient(ellipse 68% 88% at 96% 106%, rgba(21, 83, 224, 0.36) 0%, rgba(174, 199, 255, 0.40) 38%, transparent 72%),
+    radial-gradient(ellipse 52% 72% at 70% 112%, rgba(127, 197, 255, 0.44) 0%, rgba(229, 243, 255, 0.32) 48%, transparent 76%),
+    radial-gradient(ellipse 46% 64% at 102% 4%, rgba(174, 199, 255, 0.36) 0%, rgba(229, 243, 255, 0.24) 48%, transparent 76%),
+    linear-gradient(135deg, #ffffff 0%, #fafcff 48%, rgba(229, 243, 255, 0.85) 100%);
+  border-color: #e2e8f0;
+}
+
+.job-panel-wash {
+  background-color: #f8fafc;
+  background-image:
+    radial-gradient(ellipse 88% 60% at 100% 100%, rgba(21, 83, 224, 0.20) 0%, rgba(174, 199, 255, 0.28) 44%, transparent 76%),
+    radial-gradient(ellipse 72% 52% at 0% 0%, rgba(229, 243, 255, 0.78) 0%, transparent 70%);
+  border-color: #e2e8f0;
+}
+
+.job-filter-wash {
+  background-color: #f8fafc;
+  background-image:
+    radial-gradient(ellipse 58% 120% at 100% 50%, rgba(174, 199, 255, 0.34) 0%, rgba(229, 243, 255, 0.36) 46%, transparent 78%),
+    radial-gradient(ellipse 45% 90% at 0% 100%, rgba(127, 197, 255, 0.24) 0%, transparent 72%),
+    linear-gradient(180deg, #fafcff 0%, #f1f5fc 100%);
+  border-color: #e2e8f0;
+}
+
+.job-card-surface {
+  background-color: #ffffff;
+  border-color: #e2e8f0;
+  transition: transform 280ms ease, border-color 280ms ease, box-shadow 280ms ease, background-image 280ms ease;
+}
+
+.job-card-surface:hover {
+  transform: translateY(-4px);
+  border-color: #cbd5e1;
+  background-image:
+    radial-gradient(ellipse 85% 58% at 100% 100%, rgba(174, 199, 255, 0.38) 0%, rgba(229, 243, 255, 0.34) 48%, transparent 78%),
+    linear-gradient(180deg, #ffffff 38%, rgba(229, 243, 255, 0.65) 100%);
+  box-shadow: 0 16px 34px -18px rgba(7, 66, 201, 0.28);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .job-card-surface,
+  .job-card-surface:hover {
+    transition: none;
+    transform: none;
+  }
+}
+
+.jobs-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: #cbd5e1 transparent;
+}
+.jobs-scroll::-webkit-scrollbar {
+  width: 6px;
+}
+.jobs-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.jobs-scroll::-webkit-scrollbar-thumb {
+  background-color: #cbd5e1;
+  border-radius: 999px;
+}
+.jobs-scroll::-webkit-scrollbar-thumb:hover {
+  background-color: #94a3b8;
+}
+
+/* Reuses .fdc-button / .fdc-points hover glow from index.css without shifting
+   the label sideways (no arrow icon on inner-page submit button). */
+.fdc-submit {
+  height: 2.5rem;
+  padding: 0 2rem;
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+.fdc-submit:is(:hover, :focus-visible) .fdc-inner {
+  transform: none;
+}
+.fdc-submit:focus-visible {
+  outline: 2px solid #1d4ed8;
+  outline-offset: 2px;
+}
+.fdc-submit:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+.fdc-submit:disabled::before,
+.fdc-submit:disabled .fdc-points {
+  opacity: 0;
+}
+
+/* Keep footer links clickable above scroll-animated footer artwork on all widths. */
+.footer-art {
+  pointer-events: none;
+}
+.career-footer > .mx-auto {
+  position: relative;
+  z-index: 1;
+}
+
+/* Hide scrollbars on compact mobile horizontal pill rails. */
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}

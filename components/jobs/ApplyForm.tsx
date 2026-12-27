@@ -1,13 +1,31 @@
-import { type ChangeEvent, type DragEvent, type FormEvent, useState } from 'react';
+import {
+  type ChangeEvent,
+  type CSSProperties,
+  type DragEvent,
+  type FormEvent,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { Link } from 'react-router-dom';
 import {
-  CaretDown,
+  Briefcase,
+  Buildings,
+  Check,
   CheckCircle,
+  CurrencyInr,
+  EnvelopeSimple,
   FileText,
+  GraduationCap,
+  MapPin,
+  Phone,
+  Plus,
   Trash,
   UploadSimple,
+  User,
   X,
 } from '@phosphor-icons/react';
+import ThemedSelect from '@/components/jobs/ThemedSelect';
 import { submitApplication } from '@/services/jobsApi';
 import type {
   JobApplicationInput,
@@ -43,34 +61,44 @@ const EXPERIENCE_OPTIONS = [
   '12+ years',
 ] as const;
 
-const NOTICE_OPTIONS = [
-  'Immediate',
-  '15 days',
-  '30 days',
-  '60 days',
-  '90 days',
-  'Currently Serving Notice',
+const FIELD_DOM_IDS: Record<string, string> = {
+  fullName: 'apply-fullName',
+  email: 'apply-email',
+  phone: 'apply-phone',
+  currentLocation: 'apply-location',
+  highestQualification: 'apply-qualification',
+  totalExperience: 'apply-experience',
+  keySkills: 'apply-key-skills',
+  resumeFile: 'apply-resume-dropzone',
+};
+
+const REQUIRED_ORDER = [
+  'fullName',
+  'email',
+  'phone',
+  'currentLocation',
+  'highestQualification',
+  'totalExperience',
+  'keySkills',
+  'resumeFile',
 ] as const;
 
-const BASE_INPUT_CLASS =
-  'w-full rounded-xl border bg-gray-50/60 px-4 py-2.5 text-sm text-black placeholder:text-gray-400 transition-all duration-150 focus:bg-white focus:outline-none focus:ring-4';
+const BASE_FIELD_CLASS =
+  'w-full rounded-xl border bg-white text-base sm:text-sm text-slate-900 placeholder:text-slate-400 transition-all duration-150 focus:outline-none focus:ring-4';
 
-const LABEL_CLASS = 'mb-1.5 block text-[13px] font-medium text-gray-900';
-
-const SECTION_HEADING_CLASS =
-  'text-[11px] font-semibold uppercase tracking-[0.14em] text-blue-700';
-
-function inputClassName(hasError: boolean): string {
-  return `${BASE_INPUT_CLASS} ${
+function getInputClass(hasError: boolean, extra = ''): string {
+  return `${BASE_FIELD_CLASS} h-10 ${extra} ${
     hasError
-      ? 'border-red-400 focus:border-red-600 focus:ring-red-600/10'
-      : 'border-gray-200 hover:border-gray-300 hover:bg-gray-50 focus:border-blue-700 focus:ring-blue-700/10'
+      ? 'border-red-400 bg-red-50/20 focus:border-red-500 focus:ring-red-500/10'
+      : 'border-slate-200 hover:border-slate-300 focus:border-slate-900 focus:ring-blue-700/10'
   }`;
 }
 
-function selectClassName(hasValue: boolean, hasError: boolean): string {
-  return `${inputClassName(hasError)} appearance-none pr-10 ${
-    hasValue ? 'text-black' : 'text-gray-400'
+function getTextareaClass(hasError: boolean): string {
+  return `${BASE_FIELD_CLASS} px-3.5 py-2 leading-snug resize-y ${
+    hasError
+      ? 'border-red-400 bg-red-50/20 focus:border-red-500 focus:ring-red-500/10'
+      : 'border-slate-200 hover:border-slate-300 focus:border-slate-900 focus:ring-blue-700/10'
   }`;
 }
 
@@ -93,12 +121,60 @@ function validateResumeFile(file: File): string | null {
   return null;
 }
 
+function parseSkillTokens(value: string): string[] {
+  return value
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
+function SectionHeading({ num, title }: { num: string; title: string }) {
+  return (
+    <div className="flex items-center gap-2.5 border-b border-slate-200/80 pb-2.5">
+      <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-blue-700 text-[10px] font-bold tabular-nums text-white">
+        {num}
+      </span>
+      <h2 className="text-[12px] font-semibold uppercase tracking-[0.12em] text-slate-900">
+        {title}
+      </h2>
+    </div>
+  );
+}
+
+function FieldLabel({
+  htmlFor,
+  children,
+  required = false,
+}: {
+  htmlFor?: string;
+  children: string;
+  required?: boolean;
+}) {
+  return (
+    <div className="mb-1 flex items-baseline justify-between gap-2">
+      {htmlFor ? (
+        <label htmlFor={htmlFor} className="text-[13px] font-medium text-slate-900">
+          {children}
+          {required && <span className="ml-1 text-blue-700">*</span>}
+        </label>
+      ) : (
+        <span className="text-[13px] font-medium text-slate-900">
+          {children}
+          {required && <span className="ml-1 text-blue-700">*</span>}
+        </span>
+      )}
+    </div>
+  );
+}
+
 export default function ApplyForm({ job, onDone }: ApplyFormProps) {
   const [submitting, setSubmitting] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [submitAttempted, setSubmitAttempted] = useState(false);
   const [result, setResult] = useState<JobApplicationResult | null>(null);
   const [otherQualification, setOtherQualification] = useState('');
+  const replaceInputRef = useRef<HTMLInputElement>(null);
 
   const [form, setForm] = useState<JobApplicationInput>({
     jobId: job.id,
@@ -109,11 +185,37 @@ export default function ApplyForm({ job, onDone }: ApplyFormProps) {
     currentLocation: '',
     highestQualification: '',
     totalExperience: '',
+    keySkills: '',
     currentCompany: '',
-    expectedCtcAnnual: '',
-    noticePeriod: '',
+    currentCtcAnnual: '',
     resumeFile: null,
+    communicationConsent: false,
   });
+
+  const resolvedQualification =
+    form.highestQualification === 'Other'
+      ? otherQualification.trim()
+      : form.highestQualification;
+
+  const completedRequired = useMemo(() => {
+    let count = 0;
+    if (form.fullName.trim()) count += 1;
+    if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) count += 1;
+    if (form.phone.replace(/\D/g, '').length >= 10) count += 1;
+    if (form.currentLocation.trim()) count += 1;
+    if (resolvedQualification) count += 1;
+    if (form.totalExperience) count += 1;
+    if (form.keySkills.trim()) count += 1;
+    if (form.resumeFile) count += 1;
+    return count;
+  }, [form, resolvedQualification]);
+
+  const progressPct = Math.round((completedRequired / REQUIRED_ORDER.length) * 100);
+
+  const selectedSkillSet = useMemo(
+    () => new Set(parseSkillTokens(form.keySkills).map((s) => s.toLowerCase())),
+    [form.keySkills]
+  );
 
   function setField<K extends keyof JobApplicationInput>(
     key: K,
@@ -129,6 +231,67 @@ export default function ApplyForm({ job, onDone }: ApplyFormProps) {
     }
   }
 
+  function validateSingle(field: string): string | null {
+    switch (field) {
+      case 'fullName':
+        return form.fullName.trim() ? null : 'Full name is required.';
+      case 'email':
+        return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())
+          ? null
+          : 'Enter a valid email address.';
+      case 'phone':
+        return form.phone.replace(/\D/g, '').length >= 10
+          ? null
+          : 'Enter a valid 10-digit mobile number.';
+      case 'currentLocation':
+        return form.currentLocation.trim() ? null : 'Current location is required.';
+      case 'highestQualification':
+        if (!form.highestQualification) {
+          return 'Please select your highest qualification.';
+        }
+        if (form.highestQualification === 'Other' && !otherQualification.trim()) {
+          return 'Please enter your highest qualification.';
+        }
+        return null;
+      case 'totalExperience':
+        return form.totalExperience
+          ? null
+          : 'Please select your total work experience.';
+      case 'keySkills':
+        return form.keySkills.trim() ? null : 'Please enter your key skills.';
+      case 'resumeFile':
+        return form.resumeFile
+          ? null
+          : 'Please upload your CV / Resume (PDF or DOCX).';
+      default:
+        return null;
+    }
+  }
+
+  function handleBlur(field: string) {
+    const err = validateSingle(field);
+    setErrors((prev) => {
+      if (!err) {
+        if (!prev[field]) return prev;
+        const next = { ...prev };
+        delete next[field];
+        return next;
+      }
+      return { ...prev, [field]: err };
+    });
+  }
+
+  function toggleSuggestedSkill(skill: string) {
+    const currentTokens = parseSkillTokens(form.keySkills);
+    const exists = currentTokens.some(
+      (token) => token.toLowerCase() === skill.toLowerCase()
+    );
+    const nextTokens = exists
+      ? currentTokens.filter((token) => token.toLowerCase() !== skill.toLowerCase())
+      : [...currentTokens, skill];
+    setField('keySkills', nextTokens.join(', '));
+  }
+
   function handleFileSelection(file: File | undefined) {
     if (!file) return;
     const error = validateResumeFile(file);
@@ -141,6 +304,7 @@ export default function ApplyForm({ job, onDone }: ApplyFormProps) {
 
   function handleFileInput(e: ChangeEvent<HTMLInputElement>) {
     handleFileSelection(e.target.files?.[0]);
+    e.target.value = '';
   }
 
   function handleDrop(e: DragEvent<HTMLLabelElement>) {
@@ -151,36 +315,32 @@ export default function ApplyForm({ job, onDone }: ApplyFormProps) {
 
   function validateForm(): boolean {
     const nextErrors: Record<string, string> = {};
-    if (!form.fullName.trim()) {
-      nextErrors.fullName = 'Full name is required.';
-    }
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) {
-      nextErrors.email = 'Enter a valid email address.';
-    }
-    const digits = form.phone.replace(/\D/g, '');
-    if (digits.length < 10) {
-      nextErrors.phone = 'Enter a valid 10-digit mobile number.';
-    }
-    if (!form.currentLocation.trim()) {
-      nextErrors.currentLocation = 'Current location is required.';
-    }
-    if (!form.highestQualification) {
-      nextErrors.highestQualification = 'Please select your highest qualification.';
-    } else if (form.highestQualification === 'Other' && !otherQualification.trim()) {
-      nextErrors.highestQualification = 'Please enter your highest qualification.';
-    }
-    if (!form.totalExperience) {
-      nextErrors.totalExperience = 'Please select your total work experience.';
-    }
-    if (!form.resumeFile) {
-      nextErrors.resumeFile = 'Please upload your CV / Resume (PDF or DOCX).';
+    for (const key of REQUIRED_ORDER) {
+      const err = validateSingle(key);
+      if (err) nextErrors[key] = err;
     }
     setErrors(nextErrors);
+
+    const firstKey = REQUIRED_ORDER.find((key) => nextErrors[key]);
+    if (firstKey) {
+      const el = document.getElementById(FIELD_DOM_IDS[firstKey]);
+      el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      if (
+        el instanceof HTMLInputElement ||
+        el instanceof HTMLSelectElement ||
+        el instanceof HTMLTextAreaElement ||
+        el instanceof HTMLButtonElement
+      ) {
+        window.setTimeout(() => el.focus({ preventScroll: true }), 180);
+      }
+    }
+
     return Object.keys(nextErrors).length === 0;
   }
 
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    setSubmitAttempted(true);
     if (!validateForm()) return;
 
     setSubmitting(true);
@@ -198,143 +358,231 @@ export default function ApplyForm({ job, onDone }: ApplyFormProps) {
 
   if (result) {
     return (
-      <div className="py-4 text-center space-y-5">
-        <span className="mx-auto inline-flex h-14 w-14 items-center justify-center rounded-full bg-blue-50 text-blue-700">
-          <CheckCircle size={28} />
-        </span>
-
-        <div className="space-y-1.5">
-          <p className="text-xs font-semibold uppercase tracking-wider text-blue-700">
+      <div>
+        <div className="job-hero-wash border-b px-5 py-7 text-center sm:px-7">
+          <span className="mx-auto inline-flex h-12 w-12 items-center justify-center rounded-2xl border border-slate-200 bg-white text-blue-700 shadow-sm">
+            <CheckCircle size={24} weight="duotone" aria-hidden="true" />
+          </span>
+          <p className="mt-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-blue-700">
             Application Submitted
           </p>
-          <h3 className="text-2xl font-semibold tracking-tight text-black">
+          <h1 className="mt-1 text-2xl font-medium tracking-[-0.03em] text-slate-900">
             Thank you, {result.applicantName}
-          </h3>
-          <p className="text-sm text-gray-600 max-w-md mx-auto">
-            Your application for <strong className="text-black">{result.jobTitle}</strong> has
-            been submitted.
+          </h1>
+          <p className="mx-auto mt-1.5 max-w-md text-sm text-slate-600">
+            Your application for{' '}
+            <strong className="font-semibold text-slate-900">{result.jobTitle}</strong>{' '}
+            has been submitted.
           </p>
         </div>
 
-        <div className="mx-auto max-w-md rounded-2xl border border-gray-200 bg-gray-50 p-4 text-left text-xs space-y-2">
-          <div className="flex justify-between">
-            <span className="text-gray-500">Reference ID</span>
-            <span className="font-semibold text-black">{result.referenceId}</span>
+        <div className="space-y-4 p-5 sm:p-6">
+          <div className="mx-auto max-w-md rounded-2xl border border-slate-200 bg-slate-50/70 p-4 text-xs space-y-2.5">
+            <div className="flex justify-between gap-4">
+              <span className="text-slate-500">Reference ID</span>
+              <span className="font-semibold text-slate-900 tabular-nums">
+                {result.referenceId}
+              </span>
+            </div>
+            <div className="flex justify-between gap-4 border-t border-slate-200/80 pt-2.5">
+              <span className="text-slate-500">Attached Resume</span>
+              <span className="truncate font-medium text-slate-800">
+                {result.resumeFileName}
+              </span>
+            </div>
+            <div className="flex justify-between gap-4 border-t border-slate-200/80 pt-2.5">
+              <span className="text-slate-500">Pipeline Status</span>
+              <span className="font-medium text-blue-700">
+                Received by Careerpage Consulting
+              </span>
+            </div>
           </div>
-          <div className="flex justify-between">
-            <span className="text-gray-500">Attached Resume</span>
-            <span className="font-medium text-gray-800">{result.resumeFileName}</span>
-          </div>
-          <div className="flex justify-between">
-            <span className="text-gray-500">Pipeline Status</span>
-            <span className="font-medium text-blue-700">Received by Careerpage Consulting</span>
-          </div>
-        </div>
 
-        <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
-          {onDone ? (
-            <button
-              type="button"
-              onClick={onDone}
-              className="rounded-full bg-black px-6 py-2.5 text-sm font-medium text-white hover:bg-gray-800 transition-colors"
-            >
-              Back to Jobs
-            </button>
-          ) : (
-            <Link
-              to="/jobs"
-              className="rounded-full bg-black px-6 py-2.5 text-sm font-medium text-white hover:bg-gray-800 transition-colors"
-            >
-              Browse More Jobs
-            </Link>
-          )}
-
+          <div className="flex flex-wrap items-center justify-center gap-3">
+            {onDone ? (
+              <button
+                type="button"
+                onClick={onDone}
+                className="inline-flex h-10 items-center justify-center rounded-full bg-black px-7 text-sm font-medium text-white transition-all hover:shadow-md hover:brightness-110 recruit-gradient cursor-pointer"
+              >
+                Back to Jobs
+              </button>
+            ) : (
+              <Link
+                to="/jobs"
+                className="inline-flex h-10 items-center justify-center rounded-full bg-black px-7 text-sm font-medium text-white transition-all hover:shadow-md hover:brightness-110 recruit-gradient"
+              >
+                Browse More Jobs
+              </Link>
+            )}
+          </div>
         </div>
       </div>
     );
   }
 
+  const errorCount = Object.keys(errors).length;
+
   return (
-    <form onSubmit={handleSubmit} noValidate className="space-y-8">
-      <div className="space-y-4">
-        <p className={SECTION_HEADING_CLASS}>Personal Details</p>
+    <form onSubmit={handleSubmit} noValidate>
+      {/* Unified skylight header with live completion meter */}
+      <div className="job-hero-wash relative border-b px-5 py-4 sm:px-7 sm:py-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h1 className="text-xl sm:text-[26px] font-medium leading-[1.15] tracking-[-0.03em] text-slate-900">
+            Job Application <span className="job-gradient">Form</span>
+          </h1>
 
-        <div className="grid gap-5 sm:grid-cols-2">
-          <div>
-            <label htmlFor="apply-fullName" className={LABEL_CLASS}>
-              1. Full Name <span className="text-blue-700">*</span>
-            </label>
-            <input
-              id="apply-fullName"
-              type="text"
-              value={form.fullName}
-              onChange={(e) => setField('fullName', e.target.value)}
-              placeholder="Enter your full name"
-              className={inputClassName(Boolean(errors.fullName))}
-            />
-            {errors.fullName && <p className="mt-1.5 text-xs text-red-600">{errors.fullName}</p>}
+          <div className="shrink-0 rounded-full border border-slate-200 bg-white/90 px-3 py-1 text-[11px] font-medium text-slate-700 shadow-sm tabular-nums backdrop-blur-sm">
+            <span className="font-semibold text-slate-900">{completedRequired}</span>
+            <span className="text-slate-400"> / {REQUIRED_ORDER.length}</span>
+            <span className="ml-1 text-slate-600">required</span>
           </div>
+        </div>
 
-          <div>
-            <label htmlFor="apply-email" className={LABEL_CLASS}>
-              2. Email Address <span className="text-blue-700">*</span>
-            </label>
-            <input
-              id="apply-email"
-              type="email"
-              value={form.email}
-              onChange={(e) => setField('email', e.target.value)}
-              placeholder="Enter your email"
-              className={inputClassName(Boolean(errors.email))}
-            />
-            {errors.email && <p className="mt-1.5 text-xs text-red-600">{errors.email}</p>}
-          </div>
-
-          <div>
-            <label htmlFor="apply-phone" className={LABEL_CLASS}>
-              3. Mobile Number <span className="text-blue-700">*</span>
-            </label>
-            <input
-              id="apply-phone"
-              type="tel"
-              value={form.phone}
-              onChange={(e) => setField('phone', e.target.value)}
-              placeholder="Enter mobile number"
-              className={inputClassName(Boolean(errors.phone))}
-            />
-            {errors.phone && <p className="mt-1.5 text-xs text-red-600">{errors.phone}</p>}
-          </div>
-
-          <div>
-            <label htmlFor="apply-location" className={LABEL_CLASS}>
-              4. Current Location <span className="text-blue-700">*</span>
-            </label>
-            <input
-              id="apply-location"
-              type="text"
-              value={form.currentLocation}
-              onChange={(e) => setField('currentLocation', e.target.value)}
-              placeholder="City, State"
-              className={inputClassName(Boolean(errors.currentLocation))}
-            />
-            {errors.currentLocation && (
-              <p className="mt-1.5 text-xs text-red-600">{errors.currentLocation}</p>
-            )}
-          </div>
+        <div
+          role="progressbar"
+          aria-valuenow={progressPct}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-label="Required fields completed"
+          className="mt-3.5 h-1 w-full overflow-hidden rounded-full bg-slate-200/75"
+        >
+          <div
+            className="h-full rounded-full recruit-gradient transition-[width] duration-300 ease-out motion-reduce:transition-none"
+            style={{ width: `${progressPct}%` }}
+          />
         </div>
       </div>
 
-      <div className="space-y-4 border-t border-gray-100 pt-7">
-        <p className={SECTION_HEADING_CLASS}>Background &amp; Expectations</p>
+      {/* Form body */}
+      <div className="space-y-4 bg-white px-4 py-4 sm:px-6 sm:py-5">
+        {/* 01 Personal Details */}
+        <section className="space-y-3.5 rounded-2xl border border-slate-200 bg-slate-50/60 p-4 sm:p-5">
+          <SectionHeading num="01" title="Personal Details" />
 
-        <div className="grid gap-5 sm:grid-cols-2">
-          <div>
-            <label htmlFor="apply-qualification" className={LABEL_CLASS}>
-              5. Highest Qualification <span className="text-blue-700">*</span>
-            </label>
-            <div className="relative">
+          <div className="grid gap-3.5 sm:grid-cols-2">
+            <div>
+              <FieldLabel htmlFor="apply-fullName" required>
+                1. Full Name
+              </FieldLabel>
+              <div className="group relative">
+                <User
+                  size={16}
+                  aria-hidden="true"
+                  className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 transition-colors group-focus-within:text-blue-700"
+                />
+                <input
+                  id="apply-fullName"
+                  type="text"
+                  autoComplete="name"
+                  value={form.fullName}
+                  onChange={(e) => setField('fullName', e.target.value)}
+                  onBlur={() => handleBlur('fullName')}
+                  placeholder="Enter your full name"
+                  className={getInputClass(Boolean(errors.fullName), 'pl-10 pr-4')}
+                />
+              </div>
+              {errors.fullName && (
+                <p className="mt-1.5 text-xs text-red-600">{errors.fullName}</p>
+              )}
+            </div>
+
+            <div>
+              <FieldLabel htmlFor="apply-email" required>
+                2. Email Address
+              </FieldLabel>
+              <div className="group relative">
+                <EnvelopeSimple
+                  size={16}
+                  aria-hidden="true"
+                  className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 transition-colors group-focus-within:text-blue-700"
+                />
+                <input
+                  id="apply-email"
+                  type="email"
+                  autoComplete="email"
+                  value={form.email}
+                  onChange={(e) => setField('email', e.target.value)}
+                  onBlur={() => handleBlur('email')}
+                  placeholder="Enter your email address"
+                  className={getInputClass(Boolean(errors.email), 'pl-10 pr-4')}
+                />
+              </div>
+              {errors.email && (
+                <p className="mt-1.5 text-xs text-red-600">{errors.email}</p>
+              )}
+            </div>
+
+            <div>
+              <FieldLabel htmlFor="apply-phone" required>
+                3. Mobile Number
+              </FieldLabel>
+              <div className="group relative">
+                <Phone
+                  size={16}
+                  aria-hidden="true"
+                  className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 transition-colors group-focus-within:text-blue-700"
+                />
+                <input
+                  id="apply-phone"
+                  type="tel"
+                  autoComplete="tel"
+                  value={form.phone}
+                  onChange={(e) => setField('phone', e.target.value)}
+                  onBlur={() => handleBlur('phone')}
+                  placeholder="Enter your mobile number"
+                  className={getInputClass(Boolean(errors.phone), 'pl-10 pr-4')}
+                />
+              </div>
+              {errors.phone && (
+                <p className="mt-1.5 text-xs text-red-600">{errors.phone}</p>
+              )}
+            </div>
+
+            <div>
+              <FieldLabel htmlFor="apply-location" required>
+                4. Current Location
+              </FieldLabel>
+              <div className="group relative">
+                <MapPin
+                  size={16}
+                  aria-hidden="true"
+                  className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 transition-colors group-focus-within:text-blue-700"
+                />
+                <input
+                  id="apply-location"
+                  type="text"
+                  autoComplete="address-level2"
+                  value={form.currentLocation}
+                  onChange={(e) => setField('currentLocation', e.target.value)}
+                  onBlur={() => handleBlur('currentLocation')}
+                  placeholder="City, State"
+                  className={getInputClass(Boolean(errors.currentLocation), 'pl-10 pr-4')}
+                />
+              </div>
+              {errors.currentLocation && (
+                <p className="mt-1.5 text-xs text-red-600">{errors.currentLocation}</p>
+              )}
+            </div>
+          </div>
+        </section>
+
+        {/* 02 Experience & Skills */}
+        <section className="space-y-3.5 rounded-2xl border border-slate-200 bg-slate-50/60 p-4 sm:p-5">
+          <SectionHeading num="02" title="Experience & Skills" />
+
+          <div className="grid gap-3.5 sm:grid-cols-2">
+            <div>
+              <FieldLabel htmlFor="apply-qualification" required>
+                5. Highest Qualification
+              </FieldLabel>
               {form.highestQualification === 'Other' ? (
-                <>
+                <div className="group relative">
+                  <GraduationCap
+                    size={16}
+                    aria-hidden="true"
+                    className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 transition-colors group-focus-within:text-blue-700"
+                  />
                   <input
                     id="apply-qualification"
                     type="text"
@@ -350,8 +598,12 @@ export default function ApplyForm({ job, onDone }: ApplyFormProps) {
                         });
                       }
                     }}
+                    onBlur={() => handleBlur('highestQualification')}
                     placeholder="Enter your highest qualification"
-                    className={`${inputClassName(Boolean(errors.highestQualification))} pr-10`}
+                    className={getInputClass(
+                      Boolean(errors.highestQualification),
+                      'pl-10 pr-10'
+                    )}
                   />
                   <button
                     type="button"
@@ -361,226 +613,312 @@ export default function ApplyForm({ job, onDone }: ApplyFormProps) {
                     }}
                     aria-label="Back to qualification list"
                     title="Back to qualification list"
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-full p-1 text-gray-500 hover:bg-gray-200/70 hover:text-black transition-colors"
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-full p-1 text-slate-500 transition-colors hover:bg-slate-200/70 hover:text-slate-900 cursor-pointer"
                   >
                     <X size={15} />
                   </button>
-                </>
+                </div>
               ) : (
-                <>
-                  <select
-                    id="apply-qualification"
-                    value={form.highestQualification}
-                    onChange={(e) => setField('highestQualification', e.target.value)}
-                    className={selectClassName(
-                      Boolean(form.highestQualification),
-                      Boolean(errors.highestQualification)
-                    )}
-                  >
-                    <option value="" disabled>
-                      Select qualification
-                    </option>
-                    {QUALIFICATION_OPTIONS.map((opt) => (
-                      <option key={opt} value={opt} className="text-black">
-                        {opt}
-                      </option>
-                    ))}
-                  </select>
-                  <CaretDown
-                    size={16}
-                    aria-hidden="true"
-                    className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-blue-700"
-                  />
-                </>
+                <ThemedSelect
+                  id="apply-qualification"
+                  value={form.highestQualification}
+                  options={QUALIFICATION_OPTIONS}
+                  placeholder="Select qualification"
+                  icon={<GraduationCap size={16} />}
+                  hasError={Boolean(errors.highestQualification)}
+                  onChange={(val) => setField('highestQualification', val)}
+                  onBlur={() => handleBlur('highestQualification')}
+                />
+              )}
+              {errors.highestQualification && (
+                <p className="mt-1.5 text-xs text-red-600">
+                  {errors.highestQualification}
+                </p>
               )}
             </div>
-            {errors.highestQualification && (
-              <p className="mt-1.5 text-xs text-red-600">{errors.highestQualification}</p>
-            )}
-          </div>
 
-          <div>
-            <label htmlFor="apply-experience" className={LABEL_CLASS}>
-              6. Total Work Experience <span className="text-blue-700">*</span>
-            </label>
-            <div className="relative">
-              <select
+            <div>
+              <FieldLabel htmlFor="apply-experience" required>
+                6. Total Work Experience
+              </FieldLabel>
+              <ThemedSelect
                 id="apply-experience"
                 value={form.totalExperience}
-                onChange={(e) => setField('totalExperience', e.target.value)}
-                className={selectClassName(
-                  Boolean(form.totalExperience),
-                  Boolean(errors.totalExperience)
-                )}
-              >
-                <option value="" disabled>
-                  Select experience
-                </option>
-                {EXPERIENCE_OPTIONS.map((opt) => (
-                  <option key={opt} value={opt} className="text-black">
-                    {opt}
-                  </option>
-                ))}
-              </select>
-              <CaretDown
-                size={16}
-                aria-hidden="true"
-                className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-blue-700"
+                options={EXPERIENCE_OPTIONS}
+                placeholder="Select experience"
+                icon={<Briefcase size={16} />}
+                hasError={Boolean(errors.totalExperience)}
+                onChange={(val) => setField('totalExperience', val)}
+                onBlur={() => handleBlur('totalExperience')}
               />
+              {errors.totalExperience && (
+                <p className="mt-1.5 text-xs text-red-600">
+                  {errors.totalExperience}
+                </p>
+              )}
             </div>
-            {errors.totalExperience && (
-              <p className="mt-1.5 text-xs text-red-600">{errors.totalExperience}</p>
+          </div>
+
+          <div>
+            <FieldLabel htmlFor="apply-key-skills" required>
+              7. Key Skills
+            </FieldLabel>
+            <textarea
+              id="apply-key-skills"
+              rows={2}
+              value={form.keySkills}
+              onChange={(e) => setField('keySkills', e.target.value)}
+              onBlur={() => handleBlur('keySkills')}
+              placeholder="Enter your key skills (e.g. Python, Java, Project Management)"
+              className={getTextareaClass(Boolean(errors.keySkills))}
+            />
+            {job.skills.length > 0 && (
+              <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                <span className="mr-0.5 text-[11px] text-slate-500">
+                  Suggested:
+                </span>
+                {job.skills.map((skill) => {
+                  const active = selectedSkillSet.has(skill.toLowerCase());
+                  return (
+                    <button
+                      key={skill}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => toggleSuggestedSkill(skill)}
+                      className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-medium transition-colors cursor-pointer ${
+                        active
+                          ? 'border-slate-300 bg-blue-50 text-blue-800'
+                          : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:text-slate-900'
+                      }`}
+                    >
+                      {active ? (
+                        <Check size={11} weight="bold" aria-hidden="true" />
+                      ) : (
+                        <Plus size={11} weight="bold" aria-hidden="true" />
+                      )}
+                      {skill}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+            {errors.keySkills && (
+              <p className="mt-1.5 text-xs text-red-600">{errors.keySkills}</p>
             )}
           </div>
-        </div>
 
-        <div className="grid gap-5 sm:grid-cols-2 md:grid-cols-3">
-          <div>
-            <label htmlFor="apply-company" className={LABEL_CLASS}>
-              7. Current / Previous Company
-            </label>
-            <input
-              id="apply-company"
-              type="text"
-              value={form.currentCompany}
-              onChange={(e) => setField('currentCompany', e.target.value)}
-              placeholder="Enter company name"
-              className={inputClassName(false)}
-            />
-          </div>
+          <div className="grid gap-3.5 sm:grid-cols-2">
+            <div>
+              <FieldLabel htmlFor="apply-company">
+                8. Current Company
+              </FieldLabel>
+              <div className="group relative">
+                <Buildings
+                  size={16}
+                  aria-hidden="true"
+                  className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 transition-colors group-focus-within:text-blue-700"
+                />
+                <input
+                  id="apply-company"
+                  type="text"
+                  autoComplete="organization"
+                  value={form.currentCompany}
+                  onChange={(e) => setField('currentCompany', e.target.value)}
+                  placeholder="Enter your current company name"
+                  className={getInputClass(false, 'pl-10 pr-4')}
+                />
+              </div>
+            </div>
 
-          <div>
-            <label htmlFor="apply-expected-ctc" className={LABEL_CLASS}>
-              8. Expected CTC (Annual)
-            </label>
-            <input
-              id="apply-expected-ctc"
-              type="text"
-              value={form.expectedCtcAnnual}
-              onChange={(e) => setField('expectedCtcAnnual', e.target.value)}
-              placeholder="Enter expected salary"
-              className={inputClassName(false)}
-            />
-          </div>
-
-          <div className="sm:col-span-2 md:col-span-1">
-            <label htmlFor="apply-notice" className={LABEL_CLASS}>
-              9. Notice Period
-            </label>
-            <div className="relative">
-              <select
-                id="apply-notice"
-                value={form.noticePeriod}
-                onChange={(e) => setField('noticePeriod', e.target.value)}
-                className={selectClassName(Boolean(form.noticePeriod), false)}
-              >
-                <option value="">Select notice period</option>
-                {NOTICE_OPTIONS.map((opt) => (
-                  <option key={opt} value={opt} className="text-black">
-                    {opt}
-                  </option>
-                ))}
-              </select>
-              <CaretDown
-                size={16}
-                aria-hidden="true"
-                className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-blue-700"
-              />
+            <div>
+              <FieldLabel htmlFor="apply-current-ctc">
+                9. Current CTC (Annual)
+              </FieldLabel>
+              <div className="group relative">
+                <CurrencyInr
+                  size={16}
+                  aria-hidden="true"
+                  className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 transition-colors group-focus-within:text-blue-700"
+                />
+                <input
+                  id="apply-current-ctc"
+                  type="text"
+                  value={form.currentCtcAnnual}
+                  onChange={(e) => setField('currentCtcAnnual', e.target.value)}
+                  placeholder="Enter current annual salary"
+                  className={getInputClass(false, 'pl-10 pr-4')}
+                />
+              </div>
             </div>
           </div>
-        </div>
-      </div>
+        </section>
 
-      <div className="space-y-4 border-t border-gray-100 pt-7">
-        <p className={SECTION_HEADING_CLASS}>Resume</p>
+        {/* 03 Resume */}
+        <section className="space-y-3 rounded-2xl border border-slate-200 bg-slate-50/60 p-4 sm:p-5">
+          <SectionHeading num="03" title="Resume" />
 
-        <div>
-          <span className={LABEL_CLASS}>
-            10. Upload Resume <span className="text-blue-700">*</span>
-          </span>
+          <div>
+            <FieldLabel required>10. Upload Resume</FieldLabel>
 
-          {!form.resumeFile ? (
+            {!form.resumeFile ? (
+              <label
+                id="apply-resume-dropzone"
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  setDragging(true);
+                }}
+                onDragLeave={() => setDragging(false)}
+                onDrop={handleDrop}
+                className={`group flex cursor-pointer flex-col items-start justify-between gap-3 rounded-2xl border-2 border-dashed px-4 py-3.5 transition-all duration-150 sm:flex-row sm:items-center focus-within:ring-2 focus-within:ring-blue-700 focus-within:ring-offset-2 ${
+                  dragging
+                    ? 'border-slate-900 bg-blue-50/50'
+                    : errors.resumeFile
+                      ? 'border-red-400 bg-red-50/20'
+                      : 'border-slate-300 bg-white hover:border-slate-400 hover:bg-blue-50/25'
+                }`}
+              >
+                <div className="flex items-center gap-3">
+                  <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-slate-200 bg-white text-blue-700 shadow-sm transition-colors group-hover:bg-slate-900 group-hover:text-white">
+                    <UploadSimple size={19} aria-hidden="true" />
+                  </span>
+                  <div>
+                    <span className="block text-sm font-semibold text-slate-900">
+                      Upload your CV / Resume
+                    </span>
+                    <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500">
+                      <span className="rounded bg-slate-200/70 px-1.5 py-0.5 font-medium text-slate-700">
+                        PDF
+                      </span>
+                      <span className="rounded bg-slate-200/70 px-1.5 py-0.5 font-medium text-slate-700">
+                        DOCX
+                      </span>
+                      <span>format · Max 5 MB</span>
+                    </div>
+                  </div>
+                </div>
+                <span className="inline-flex h-9 shrink-0 items-center justify-center rounded-full border border-slate-300 bg-white px-4 text-xs font-semibold text-slate-900 shadow-sm transition-colors group-hover:border-slate-900 group-hover:bg-slate-900 group-hover:text-white">
+                  Choose File
+                </span>
+                <input
+                  type="file"
+                  accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                  onChange={handleFileInput}
+                  className="sr-only"
+                />
+              </label>
+            ) : (
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3">
+                <div className="flex min-w-0 items-center gap-3.5">
+                  <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl border border-slate-200 bg-white text-blue-700 shadow-sm">
+                    <FileText size={21} weight="duotone" aria-hidden="true" />
+                  </span>
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-semibold text-slate-900">
+                      {form.resumeFile.name}
+                    </p>
+                    <p className="mt-0.5 text-xs text-slate-500 tabular-nums">
+                      {formatFileSize(form.resumeFile.size)} · Ready to submit
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => replaceInputRef.current?.click()}
+                    className="rounded-full border border-slate-200 bg-white px-3.5 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:border-slate-900 hover:text-slate-900 cursor-pointer"
+                  >
+                    Replace
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setField('resumeFile', null)}
+                    aria-label="Remove uploaded resume"
+                    className="inline-flex h-8 w-8 items-center justify-center rounded-full text-slate-500 transition-colors hover:bg-red-50 hover:text-red-600 cursor-pointer"
+                  >
+                    <Trash size={16} />
+                  </button>
+                  <input
+                    ref={replaceInputRef}
+                    type="file"
+                    accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                    onChange={handleFileInput}
+                    className="sr-only"
+                  />
+                </div>
+              </div>
+            )}
+
+            {errors.resumeFile && (
+              <p className="mt-1.5 text-xs text-red-600">{errors.resumeFile}</p>
+            )}
+          </div>
+        </section>
+
+        {/* 04 Communication Preferences */}
+        <section className="space-y-3 rounded-2xl border border-slate-200 bg-slate-50/60 p-4 sm:p-5">
+          <SectionHeading num="04" title="Consent & Updates" />
+
+          <div>
+            <FieldLabel>11. Communication Preferences</FieldLabel>
             <label
-              onDragOver={(e) => {
-                e.preventDefault();
-                setDragging(true);
-              }}
-              onDragLeave={() => setDragging(false)}
-              onDrop={handleDrop}
-              className={`group flex cursor-pointer flex-col items-start justify-between gap-4 rounded-2xl border-2 border-dashed px-5 py-5 transition-all sm:flex-row sm:items-center ${
-                dragging
-                  ? 'border-blue-700 bg-blue-50/70'
-                  : errors.resumeFile
-                    ? 'border-red-400 bg-red-50/20'
-                    : 'border-gray-200 bg-gray-50/60 hover:border-blue-600 hover:bg-blue-50/30'
+              htmlFor="apply-communication-consent"
+              className={`flex cursor-pointer items-start gap-3 rounded-xl border px-3.5 py-2.5 transition-colors duration-150 ${
+                form.communicationConsent
+                  ? 'border-slate-300 bg-blue-50/50'
+                  : 'border-slate-200 bg-white hover:border-slate-300'
               }`}
             >
-              <div className="flex items-center gap-4">
-                <span className="grid h-12 w-12 shrink-0 place-items-center rounded-xl border border-blue-100 bg-blue-50 text-blue-700 transition-colors group-hover:border-blue-700 group-hover:bg-blue-700 group-hover:text-white">
-                  <UploadSimple size={22} aria-hidden="true" />
-                </span>
-                <div>
-                  <span className="block text-sm font-semibold text-black">
-                    Upload your CV / Resume
-                  </span>
-                  <span className="mt-0.5 block text-xs text-gray-500">
-                    PDF or DOCX · Max 5 MB
-                  </span>
-                </div>
-              </div>
-              <span className="inline-flex shrink-0 items-center justify-center rounded-full border border-gray-200 bg-white px-5 py-2 text-xs font-semibold text-black shadow-sm transition-colors group-hover:border-blue-700 group-hover:bg-blue-700 group-hover:text-white">
-                Choose File
-              </span>
               <input
-                type="file"
-                accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-                onChange={handleFileInput}
-                className="sr-only"
+                id="apply-communication-consent"
+                type="checkbox"
+                checked={form.communicationConsent}
+                onChange={(e) => setField('communicationConsent', e.target.checked)}
+                className="peer sr-only"
               />
-            </label>
-          ) : (
-            <div className="flex items-center justify-between gap-3 rounded-2xl border border-blue-200 bg-blue-50/50 px-5 py-4">
-              <div className="flex items-center gap-3.5 min-w-0">
-                <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-white text-blue-700 border border-blue-100">
-                  <FileText size={20} />
-                </span>
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-medium text-black">
-                    {form.resumeFile.name}
-                  </p>
-                  <p className="text-xs text-gray-500">
-                    {formatFileSize(form.resumeFile.size)}
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setField('resumeFile', null)}
-                aria-label="Remove uploaded resume"
-                className="rounded-full p-2 text-gray-500 transition-colors hover:bg-red-50 hover:text-red-600"
+              <span
+                aria-hidden="true"
+                className="mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full border border-slate-300 bg-white text-transparent transition-all peer-checked:border-transparent peer-checked:bg-blue-700 peer-checked:text-white peer-focus-visible:ring-2 peer-focus-visible:ring-blue-700 peer-focus-visible:ring-offset-2"
               >
-                <Trash size={16} />
-              </button>
-            </div>
-          )}
-
-          {errors.resumeFile && (
-            <p className="mt-1.5 text-xs text-red-600">{errors.resumeFile}</p>
-          )}
-        </div>
+                <Check size={12} weight="bold" />
+              </span>
+              <span className="text-[13px] leading-snug text-slate-700">
+                I agree to receive job alerts, recruitment updates and other relevant communication via email, SMS or WhatsApp.
+              </span>
+            </label>
+          </div>
+        </section>
       </div>
 
-      <div className="flex flex-col-reverse gap-4 border-t border-gray-100 pt-6 sm:flex-row sm:items-center sm:justify-between">
-        <span className="text-xs text-gray-500">
-          <span className="font-semibold text-blue-700">*</span> Required fields
-        </span>
+      {/* Footer action strip */}
+      <div className="flex flex-col-reverse gap-3 border-t border-slate-200/80 bg-slate-50/60 px-5 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:px-7">
+        <div className="text-xs text-slate-500">
+          {submitAttempted && errorCount > 0 ? (
+            <p role="alert" className="font-medium text-red-600 tabular-nums">
+              Please complete {errorCount} required{' '}
+              {errorCount === 1 ? 'field' : 'fields'} above.
+            </p>
+          ) : (
+            <span>
+              <span className="font-semibold text-blue-700">*</span> Mandatory fields
+            </span>
+          )}
+        </div>
         <button
           type="submit"
-          data-native-cursor=""
           disabled={submitting}
-          className="inline-flex w-full items-center justify-center rounded-full bg-black text-white font-medium transition-all hover:shadow-md hover:brightness-110 recruit-gradient px-9 py-3 text-sm disabled:opacity-60 sm:w-auto"
+          className="fdc-button fdc-submit w-full sm:w-auto"
         >
-          {submitting ? 'Submitting...' : 'Submit Application'}
+          <span className="fdc-points" aria-hidden="true">
+            {Array.from({ length: 10 }, (_, i) => (
+              <i
+                key={i}
+                style={{ '--i': i, left: `${4 + 10 * i}%` } as CSSProperties}
+              />
+            ))}
+          </span>
+          <span className="fdc-inner">
+            {submitting ? 'Submitting...' : 'Submit Application'}
+          </span>
         </button>
       </div>
     </form>

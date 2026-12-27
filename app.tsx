@@ -14,8 +14,7 @@ import Navbar from '@/components/layout/Navbar';
 import Hero from '@/hero';
 import FindJobs from '@/pages/FindJobs';
 import JobApply from '@/pages/JobApply';
-import JobDetail from '@/pages/JobDetail';
-import PlaceholderPage from '@/pages/PlaceholderPage';
+// JobDetail backup kept untouched at pages/JobDetail.tsx for future re-enable.
 
 const EXTERNAL_TO_LOCAL_ROUTE: Record<string, string> = {
   'https://careerpageconsulting.com/': '/',
@@ -24,9 +23,29 @@ const EXTERNAL_TO_LOCAL_ROUTE: Record<string, string> = {
   'https://careerpageconsulting.com/jobs': '/jobs',
   'https://careerpageconsulting.com/about/': '/about',
   'https://careerpageconsulting.com/about': '/about',
-  'https://resume.careerpageconsulting.com/login': '/login',
-  'https://resume.careerpageconsulting.com/login/': '/login',
 };
+
+const CAREERPAGE_HOSTS = new Set([
+  'careerpageconsulting.com',
+  'www.careerpageconsulting.com',
+]);
+
+function resolveLocalRoute(href: string): string | null {
+  if (Object.prototype.hasOwnProperty.call(EXTERNAL_TO_LOCAL_ROUTE, href)) {
+    return EXTERNAL_TO_LOCAL_ROUTE[href];
+  }
+  try {
+    const url = new URL(href, window.location.origin);
+    if (!CAREERPAGE_HOSTS.has(url.hostname.toLowerCase())) return null;
+    const normalizedPath = url.pathname.replace(/\/+$/, '') || '/';
+    if (normalizedPath === '/' || normalizedPath === '/jobs' || normalizedPath === '/about') {
+      return `${normalizedPath}${url.search}${url.hash}`;
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
 
 function ScrollAndRouteBridge() {
   const { pathname } = useLocation();
@@ -53,15 +72,20 @@ function ScrollAndRouteBridge() {
       if (!target) return;
       const href = target.getAttribute('href');
       if (!href) return;
-      const localRoute = EXTERNAL_TO_LOCAL_ROUTE[href];
+      const localRoute = resolveLocalRoute(href);
       if (!localRoute) return;
 
       event.preventDefault();
+      if (localRoute === window.location.pathname) {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        return;
+      }
       navigate(localRoute);
+      window.scrollTo(0, 0);
     }
 
-    document.addEventListener('click', handleLinkClick);
-    return () => document.removeEventListener('click', handleLinkClick);
+    document.addEventListener('click', handleLinkClick, true);
+    return () => document.removeEventListener('click', handleLinkClick, true);
   }, [navigate]);
 
   return null;
@@ -97,14 +121,6 @@ function App() {
           }
         />
         <Route
-          path="/jobs/:slug"
-          element={
-            <PageShell>
-              <JobDetail />
-            </PageShell>
-          }
-        />
-        <Route
           path="/jobs/:slug/apply"
           element={
             <PageShell>
@@ -113,18 +129,6 @@ function App() {
           }
         />
         <Route path="/about" element={<PageShell contact><About /></PageShell>} />
-        <Route
-          path="/login"
-          element={
-            <PageShell>
-              <PlaceholderPage
-                title="Portal"
-                accent="Login"
-                description="We are building this page next in our page-by-page rollout."
-              />
-            </PageShell>
-          }
-        />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </BrowserRouter>

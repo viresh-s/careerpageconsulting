@@ -5,6 +5,7 @@ import type {
   JobApplicationResult,
   JobFilters,
   JobListing,
+  SimilarJobMatch,
 } from '@/types/job';
 
 export const EMPTY_FILTERS: JobFilters = {
@@ -14,8 +15,29 @@ export const EMPTY_FILTERS: JobFilters = {
   workMode: '',
   jobType: '',
   experienceLevel: '',
+  minSalaryLpa: null,
+  postedWithinDays: null,
   skills: [],
 };
+
+export function getPostedAgeDays(job: JobListing): number {
+  const label = job.postedAgo.trim().toLowerCase();
+  if (label === 'today' || label === 'just now') return 0;
+  const match = label.match(/(\d+)\s*(hour|day|week|month)/);
+  if (match) {
+    const amount = Number(match[1]);
+    const unit = match[2];
+    if (unit === 'hour') return 0;
+    if (unit === 'day') return amount;
+    if (unit === 'week') return amount * 7;
+    if (unit === 'month') return amount * 30;
+  }
+  const parsed = Date.parse(`${job.postedDateIso}T00:00:00`);
+  if (!Number.isNaN(parsed)) {
+    return Math.max(0, Math.floor((Date.now() - parsed) / 86_400_000));
+  }
+  return Number.MAX_SAFE_INTEGER;
+}
 
 export function filterJobs(
   jobs: readonly JobListing[],
@@ -37,6 +59,18 @@ export function filterJobs(
     if (
       filters.experienceLevel &&
       job.experienceLevel !== filters.experienceLevel
+    ) {
+      return false;
+    }
+    if (
+      filters.minSalaryLpa !== null &&
+      job.salaryMaxLpa < filters.minSalaryLpa
+    ) {
+      return false;
+    }
+    if (
+      filters.postedWithinDays !== null &&
+      getPostedAgeDays(job) > filters.postedWithinDays
     ) {
       return false;
     }
@@ -80,9 +114,37 @@ export function getDepartmentCounts(
     'Retail & FMCG': 0,
   };
   for (const job of jobs) {
-    counts[job.department] += 1;
+    if (Object.prototype.hasOwnProperty.call(counts, job.department)) {
+      counts[job.department as DepartmentVertical] += 1;
+    }
   }
   return counts;
+}
+
+export function getSimilarJobs(
+  target: JobListing,
+  jobs: readonly JobListing[],
+  limit = 3
+): SimilarJobMatch[] {
+  const targetSkills = new Map(
+    target.skills.map((skill) => [skill.toLowerCase(), skill])
+  );
+
+  return jobs
+    .filter((candidate) => candidate.slug !== target.slug)
+    .map((candidate) => {
+      const sharedSkills = candidate.skills.filter((skill) =>
+        targetSkills.has(skill.toLowerCase())
+      );
+      let score = sharedSkills.length * 3;
+      if (candidate.department === target.department) score += 4;
+      if (candidate.workMode === target.workMode) score += 1;
+      if (candidate.experienceLevel === target.experienceLevel) score += 1;
+      return { job: candidate, sharedSkills, score };
+    })
+    .filter((entry) => entry.score > 0)
+    .sort((a, b) => b.score - a.score || b.sharedSkills.length - a.sharedSkills.length)
+    .slice(0, limit);
 }
 
 export function getAllAvailableSkills(jobs: readonly JobListing[]): string[] {

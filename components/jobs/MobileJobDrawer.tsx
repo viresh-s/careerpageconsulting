@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { X } from '@phosphor-icons/react';
 import JobPreviewPane from '@/components/jobs/JobPreviewPane';
 import type { JobListing } from '@/types/job';
@@ -6,52 +7,76 @@ import type { JobListing } from '@/types/job';
 interface MobileJobDrawerProps {
   job: JobListing | null;
   onClose: () => void;
-  onQuickApply: (job: JobListing) => void;
+  saved?: boolean;
+  onToggleSave?: (slug: string) => void;
+  compared?: boolean;
+  onToggleCompare?: (slug: string) => void;
+  onSelectSimilar?: (job: JobListing) => void;
 }
 
 export default function MobileJobDrawer({
   job,
   onClose,
-  onQuickApply,
+  saved,
+  onToggleSave,
+  compared,
+  onToggleCompare,
+  onSelectSimilar,
 }: MobileJobDrawerProps) {
   useEffect(() => {
     if (!job) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     function onKeyDown(e: KeyboardEvent) {
       if (e.key === 'Escape') onClose();
     }
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+    };
   }, [job, onClose]);
 
   if (!job) return null;
 
-  return (
+  const drawer = (
     <div
-      className="fixed inset-0 z-40 flex items-end bg-black/40 lg:hidden"
+      className="fixed inset-0 z-[100] flex items-end bg-slate-900/45 backdrop-blur-[2px] lg:hidden"
       role="dialog"
       aria-modal="true"
       aria-label={job.title}
       onClick={onClose}
     >
       <div
-        className="animate-slide-up-sheet w-full max-h-[88vh] overflow-y-auto rounded-t-3xl bg-white p-4 pb-8 shadow-2xl"
+        className="animate-slide-up-sheet motion-reduce:animate-none jobs-scroll overscroll-contain w-full max-h-[92vh] overflow-y-auto rounded-t-3xl bg-white p-3 pb-[max(2rem,env(safe-area-inset-bottom))] shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="mb-3 flex items-center justify-between px-2">
-          <span className="mx-auto h-1.5 w-12 rounded-full bg-gray-300" />
+        <div className="sticky top-0 z-10 mb-2 flex items-center justify-center bg-white/95 px-2 py-2.5 backdrop-blur-sm">
+          <span aria-hidden="true" className="h-1.5 w-12 rounded-full bg-slate-300" />
           <button
             type="button"
             onClick={onClose}
             aria-label="Close job preview"
-            className="rounded-full p-1.5 text-gray-500 hover:bg-gray-100 hover:text-black"
+            className="absolute right-1 grid h-10 w-10 place-items-center rounded-full text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900"
           >
             <X size={20} />
           </button>
         </div>
 
-        <JobPreviewPane job={job} onQuickApply={onQuickApply} />
+        <JobPreviewPane
+          job={job}
+          saved={saved}
+          onToggleSave={onToggleSave}
+          compared={compared}
+          onToggleCompare={onToggleCompare}
+          onSelectSimilar={onSelectSimilar}
+        />
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined'
+    ? createPortal(drawer, document.body)
+    : drawer;
 }
 

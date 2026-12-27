@@ -25,9 +25,9 @@ function Navigation() {
   return <header style={delay(.1)} className="animate-fade-in-up relative z-10 max-w-7xl mx-auto px-6 py-4 flex items-center justify-between gap-2">
     <a href={links[0][1]} className="inline-flex items-center gap-2 font-semibold text-lg tracking-tight"><img src="./assets/careerpage.svg" className="w-36 lg:w-44" alt="CareerPage Consulting" /></a>
     <nav aria-label="Primary" className="hidden md:flex gap-8">{items}</nav>
-    <div className="flex items-center gap-4 sm:gap-6"><a className="hidden sm:inline text-sm" href="https://resume.careerpageconsulting.com/login">Login</a><a className={pill+' recruit-gradient px-4 py-2.5 text-sm'} href="https://recruitintell.com/">RecruitIntell</a>
+    <div className="flex items-center gap-4 sm:gap-6"><a className={pill+' recruit-gradient px-4 py-2.5 text-sm'} href="https://recruitintell.com/">RecruitIntell</a>
     <button className="md:hidden" aria-controls="mobile-nav" aria-expanded={open} aria-label="Navigation" onClick={()=>setOpen(!open)}>{open?<X/>:<Menu/>}</button></div>
-    {open && <nav id="mobile-nav" aria-label="Mobile" className="md:hidden absolute top-full inset-x-4 p-5 grid gap-4 bg-white rounded-xl shadow-lg">{items}<a href="https://resume.careerpageconsulting.com/login">Login</a></nav>}
+    {open && <nav id="mobile-nav" aria-label="Mobile" className="md:hidden absolute top-full inset-x-4 p-5 grid gap-4 bg-white rounded-xl shadow-lg">{items}</nav>}
   </header>;
 }
 function Pipeline({active, close}) {

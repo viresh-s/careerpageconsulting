@@ -16,7 +16,7 @@ export interface JobListing {
   id: string;
   slug: string;
   title: string;
-  department: DepartmentVertical;
+  department: DepartmentVertical | (string & {});
   location: string;
   workMode: WorkMode;
   jobType: JobType;
@@ -43,7 +43,15 @@ export interface JobFilters {
   workMode: WorkMode | '';
   jobType: JobType | '';
   experienceLevel: ExperienceLevel | '';
+  minSalaryLpa: number | null;
+  postedWithinDays: number | null;
   skills: string[];
+}
+
+export interface SimilarJobMatch {
+  job: JobListing;
+  sharedSkills: string[];
+  score: number;
 }
 
 export interface JobApplicationInput {
@@ -55,10 +63,11 @@ export interface JobApplicationInput {
   currentLocation: string;
   highestQualification: string;
   totalExperience: string;
+  keySkills: string;
   currentCompany: string;
-  expectedCtcAnnual: string;
-  noticePeriod: string;
+  currentCtcAnnual: string;
   resumeFile: File | null;
+  communicationConsent: boolean;
 }
 
 export interface JobApplicationResult {
