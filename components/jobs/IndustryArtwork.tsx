@@ -52,10 +52,10 @@ const OVERLAY_ICONS: Record<
 };
 
 const SIZE_CLASSES = {
-  xs: { frame: 'h-8 w-6 rounded', width: 24, height: 32, icon: 11 },
-  sm: { frame: 'h-10 w-8 rounded-md', width: 32, height: 40, icon: 13 },
-  md: { frame: 'h-12 w-9 rounded-lg', width: 36, height: 48, icon: 15 },
-  lg: { frame: 'h-14 w-11 rounded-lg', width: 44, height: 56, icon: 18 },
+  xs: { frame: 'h-8 w-8 rounded-md', width: 32, height: 32, icon: 12 },
+  sm: { frame: 'h-10 w-10 rounded-lg', width: 40, height: 40, icon: 15 },
+  md: { frame: 'h-12 w-12 rounded-xl', width: 48, height: 48, icon: 18 },
+  lg: { frame: 'h-14 w-14 rounded-xl', width: 56, height: 56, icon: 21 },
 } as const;
 
 interface IndustryArtworkProps {
@@ -84,7 +84,7 @@ export default function IndustryArtwork({
   return (
     <span
       aria-hidden="true"
-      className={`relative grid ${spec.frame} shrink-0 place-items-center overflow-hidden ${className}`}
+      className={`relative block ${spec.frame} shrink-0 overflow-hidden ${className}`}
     >
       <img
         src={`${INDUSTRY_ASSETS_BASE}${visual.svg}.svg`}
@@ -93,13 +93,13 @@ export default function IndustryArtwork({
         height={spec.height}
         loading={lazy ? 'lazy' : undefined}
         decoding="async"
-        className={`h-full w-full object-cover ${imgClassName}`}
+        className={`absolute inset-0 h-full w-full object-cover object-center ${imgClassName}`}
       />
       {OverlayIcon && (
         <OverlayIcon
           size={spec.icon}
           weight="regular"
-          className="absolute text-white"
+          className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 text-white"
         />
       )}
     </span>

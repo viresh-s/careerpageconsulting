@@ -51,6 +51,7 @@ const POSTED_OPTIONS = [
 
 function countActiveAdvancedFilters(filters: JobFilters): number {
   let count = 0;
+  if (filters.department) count += 1;
   if (filters.jobType) count += 1;
   if (filters.experienceLevel) count += 1;
   if (filters.minSalaryLpa !== null) count += 1;
@@ -96,7 +97,7 @@ export default function JobFiltersBar({
   return (
     <section
       aria-label="Search and filter jobs"
-      className="job-filter-wash rounded-3xl border p-4 sm:p-6 space-y-5"
+      className="job-filter-wash rounded-3xl border p-4 sm:p-5 space-y-3.5"
     >
       <div className="rounded-2xl border border-slate-200 bg-white p-1.5 shadow-sm">
         <div className="grid gap-1.5 md:grid-cols-[1fr_240px_auto] md:items-center">
@@ -157,61 +158,7 @@ export default function JobFiltersBar({
         </div>
       </div>
 
-      <div
-        role="group"
-        aria-label="Filter by industry vertical"
-        className="no-scrollbar flex flex-nowrap gap-2 overflow-x-auto pb-1 sm:flex-wrap sm:overflow-visible sm:pb-0"
-      >
-        <button
-          type="button"
-          aria-pressed={filters.department === ''}
-          onClick={() => updateField('department', '')}
-          className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3.5 py-2 sm:py-1.5 text-xs font-medium whitespace-nowrap transition-colors ${
-            filters.department === ''
-              ? 'border-blue-700 bg-blue-700 text-white shadow-sm'
-              : 'border-slate-200 bg-white text-slate-700 hover:border-blue-400 hover:text-blue-700'
-          }`}
-        >
-          All Verticals
-          <span
-            className={`tabular-nums ${
-              filters.department === '' ? 'text-blue-100' : 'text-slate-400'
-            }`}
-          >
-            {totalCount}
-          </span>
-        </button>
-
-        {DEPARTMENTS.map((dept) => {
-          const active = filters.department === dept;
-          return (
-            <button
-              key={dept}
-              type="button"
-              aria-pressed={active}
-              onClick={() =>
-                updateField('department', active ? '' : dept)
-              }
-              className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3.5 py-2 sm:py-1.5 text-xs font-medium whitespace-nowrap transition-colors ${
-                active
-                  ? 'border-blue-700 bg-blue-700 text-white shadow-sm'
-                  : 'border-slate-200 bg-white text-slate-700 hover:border-blue-400 hover:text-blue-700'
-              }`}
-            >
-              {dept}
-              <span
-                className={`tabular-nums ${
-                  active ? 'text-blue-100' : 'text-slate-400'
-                }`}
-              >
-                {departmentCounts[dept]}
-              </span>
-            </button>
-          );
-        })}
-      </div>
-
-      <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div
           role="group"
           aria-label="Work mode"
@@ -256,7 +203,38 @@ export default function JobFiltersBar({
 
       {expanded && (
         <div className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 space-y-5">
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+            <div>
+              <label
+                htmlFor="filter-vertical"
+                className="mb-2 block text-[11px] font-semibold uppercase tracking-[0.12em] text-blue-700"
+              >
+                Vertical
+              </label>
+              <div className="relative">
+                <select
+                  id="filter-vertical"
+                  value={filters.department}
+                  onChange={(e) =>
+                    updateField('department', e.target.value as DepartmentVertical | '')
+                  }
+                  className="w-full appearance-none rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 pr-10 text-base md:text-sm text-slate-900 transition-colors focus:border-blue-700 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-700/10"
+                >
+                  <option value="">All Verticals ({totalCount})</option>
+                  {DEPARTMENTS.map((dept) => (
+                    <option key={dept} value={dept}>
+                      {dept} ({departmentCounts[dept]})
+                    </option>
+                  ))}
+                </select>
+                <CaretDown
+                  size={15}
+                  aria-hidden="true"
+                  className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-blue-700"
+                />
+              </div>
+            </div>
+
             <div>
               <label
                 htmlFor="filter-job-type"

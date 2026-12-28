@@ -57,6 +57,20 @@
   box-shadow: 0 16px 34px -18px rgba(7, 66, 201, 0.28);
 }
 
+.job-card-flat {
+  background-color: #ffffff;
+  border-color: #e2e8f0;
+  transition: border-color 200ms ease, background-image 200ms ease;
+}
+
+.job-card-flat:hover,
+.job-card-flat-selected {
+  border-color: #cbd5e1;
+  background-image:
+    radial-gradient(ellipse 85% 60% at 100% 100%, rgba(174, 199, 255, 0.36) 0%, rgba(229, 243, 255, 0.32) 48%, transparent 78%),
+    linear-gradient(180deg, #ffffff 38%, rgba(229, 243, 255, 0.62) 100%);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .job-card-surface,
   .job-card-surface:hover {

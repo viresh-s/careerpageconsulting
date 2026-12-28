@@ -270,11 +270,10 @@ export default function FindJobs() {
                 type="button"
                 disabled={compareJobs.length < 2}
                 onClick={() => setCompareOpen(true)}
-                className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1 text-xs font-semibold transition-all tabular-nums ${
-                  compareJobs.length >= 2
-                    ? 'recruit-gradient text-white hover:brightness-110 cursor-pointer'
-                    : 'bg-slate-100 text-slate-500 cursor-not-allowed'
-                }`}
+                className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1 text-xs font-semibold transition-all tabular-nums ${compareJobs.length >= 2
+                  ? 'recruit-gradient text-white hover:brightness-110 cursor-pointer'
+                  : 'bg-slate-100 text-slate-500 cursor-not-allowed'
+                  }`}
               >
                 <Scales size={13} weight="duotone" aria-hidden="true" />
                 {compareJobs.length >= 2
@@ -315,11 +314,10 @@ export default function FindJobs() {
                     type="button"
                     aria-pressed={active}
                     onClick={() => setView(id)}
-                    className={`whitespace-nowrap rounded-md px-2.5 sm:px-3 py-2 sm:py-1.5 transition-colors tabular-nums ${
-                      active
-                        ? 'bg-white font-semibold text-slate-900 shadow-sm'
-                        : 'text-slate-600 hover:text-slate-900'
-                    }`}
+                    className={`whitespace-nowrap rounded-md px-2.5 sm:px-3 py-2 sm:py-1.5 transition-colors tabular-nums ${active
+                      ? 'bg-white font-semibold text-slate-900 shadow-sm'
+                      : 'text-slate-600 hover:text-slate-900'
+                      }`}
                   >
                     {label}
                     <span className={active ? 'ml-1 text-blue-700' : 'ml-1 text-slate-400'}>
@@ -359,7 +357,7 @@ export default function FindJobs() {
         <div className="mt-5 grid gap-5 lg:grid-cols-12 lg:items-start">
           <div
             aria-label="Job listings"
-            className="jobs-scroll space-y-3 lg:col-span-5 lg:max-h-[calc(100vh-48px)] lg:overflow-y-auto lg:pr-2"
+            className="jobs-scroll space-y-3 lg:col-span-4 lg:max-h-[calc(100vh-48px)] lg:overflow-y-auto lg:pr-2"
           >
             {visibleJobs.map((job) => (
               <JobCard
@@ -388,7 +386,7 @@ export default function FindJobs() {
           </div>
 
           {selectedJob && (
-            <div className="jobs-scroll hidden lg:col-span-7 lg:sticky lg:top-6 lg:block lg:max-h-[calc(100vh-48px)] lg:overflow-y-auto lg:pr-1">
+            <div className="jobs-scroll hidden lg:col-span-8 lg:sticky lg:top-6 lg:block lg:max-h-[calc(100vh-48px)] lg:overflow-y-auto lg:pr-1">
               <JobPreviewPane
                 job={selectedJob}
                 saved={isSaved(selectedJob.slug)}

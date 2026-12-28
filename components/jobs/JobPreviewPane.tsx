@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { type CSSProperties, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import {
   BookmarkSimple,
@@ -87,9 +87,17 @@ export default function JobPreviewPane({
         <div className="mt-5 flex flex-wrap items-center gap-2.5">
           <Link
             to={`/jobs/${job.slug}/apply`}
-            className="inline-flex min-h-[42px] sm:min-h-0 items-center justify-center rounded-full bg-black px-7 py-2.5 text-sm font-medium text-white transition-all hover:shadow-md hover:brightness-110 recruit-gradient"
+            className="fdc-button fdc-submit min-h-[42px] sm:min-h-0"
           >
-            Apply
+            <span className="fdc-points" aria-hidden="true">
+              {Array.from({ length: 10 }, (_, i) => (
+                <i
+                  key={i}
+                  style={{ '--i': i, left: `${4 + 10 * i}%` } as CSSProperties}
+                />
+              ))}
+            </span>
+            <span className="fdc-inner">Apply</span>
           </Link>
 
           <ShareMenu
