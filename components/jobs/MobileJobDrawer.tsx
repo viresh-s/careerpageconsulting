@@ -6,22 +6,28 @@ import type { JobListing } from '@/types/job';
 
 interface MobileJobDrawerProps {
   job: JobListing | null;
+  allJobs: readonly JobListing[];
   onClose: () => void;
   saved?: boolean;
-  onToggleSave?: (slug: string) => void;
+  onToggleSave?: (id: string) => void;
   compared?: boolean;
-  onToggleCompare?: (slug: string) => void;
+  onToggleCompare?: (id: string) => void;
   onSelectSimilar?: (job: JobListing) => void;
+  applied?: boolean;
+  appliedDateLabel?: string | null;
 }
 
 export default function MobileJobDrawer({
   job,
+  allJobs,
   onClose,
   saved,
   onToggleSave,
   compared,
   onToggleCompare,
   onSelectSimilar,
+  applied,
+  appliedDateLabel,
 }: MobileJobDrawerProps) {
   useEffect(() => {
     if (!job) return;
@@ -65,11 +71,14 @@ export default function MobileJobDrawer({
 
         <JobPreviewPane
           job={job}
+          allJobs={allJobs}
           saved={saved}
           onToggleSave={onToggleSave}
           compared={compared}
           onToggleCompare={onToggleCompare}
           onSelectSimilar={onSelectSimilar}
+          applied={applied}
+          appliedDateLabel={appliedDateLabel}
         />
       </div>
     </div>

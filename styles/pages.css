@@ -112,13 +112,25 @@
   outline: 2px solid #1d4ed8;
   outline-offset: 2px;
 }
-.fdc-submit:disabled {
+.fdc-submit:disabled:not([data-submitting='true']) {
   opacity: 0.6;
   cursor: not-allowed;
 }
-.fdc-submit:disabled::before,
-.fdc-submit:disabled .fdc-points {
+.fdc-submit:disabled:not([data-submitting='true'])::before,
+.fdc-submit:disabled:not([data-submitting='true']) .fdc-points {
   opacity: 0;
+}
+.fdc-submit[data-submitting='true'] {
+  opacity: 1;
+  cursor: wait;
+}
+.fdc-submit[data-submitting='true']::before,
+.fdc-submit[data-submitting='true'] .fdc-points {
+  opacity: 1;
+}
+.fdc-submit[data-submitting='true'] .fdc-points i {
+  animation: fdc-floating-points 1.7s linear infinite;
+  animation-delay: calc(var(--i) * -0.31s);
 }
 
 /* Keep footer links clickable above scroll-animated footer artwork on all widths. */
@@ -137,4 +149,27 @@
 }
 .no-scrollbar::-webkit-scrollbar {
   display: none;
+}
+
+/* Smooth GPU-friendly shimmer skeleton for live API fetches. */
+@keyframes cpcShimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+.cpc-skeleton {
+  background: linear-gradient(90deg, #f1f5f9 25%, #e2e8f0 50%, #f1f5f9 75%);
+  background-size: 200% 100%;
+  animation: cpcShimmer 1.35s ease-in-out infinite;
+}
+.cpc-skeleton-soft {
+  background: linear-gradient(90deg, #f8fafc 25%, #edf2f7 50%, #f8fafc 75%);
+  background-size: 200% 100%;
+  animation: cpcShimmer 1.35s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .cpc-skeleton,
+  .cpc-skeleton-soft {
+    animation: none;
+    background: #eef2f6;
+  }
 }

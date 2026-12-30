@@ -4,8 +4,10 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import esbuild from 'esbuild';
 import { createHeroWrapperPlugin } from './esbuild-config.mjs';
+import careersProxy from '../server/careersProxy.js';
 
 const rootDir = process.cwd();
+careersProxy.loadDotEnvLocal(rootDir);
 const port = Number(process.env.PORT) || 5173;
 
 const ROOT_ASSETS = new Set([
@@ -79,6 +81,23 @@ function sendFile(res, req, filePath) {
 
 const server = http.createServer((req, res) => {
   const urlPath = decodeURIComponent((req.url || '/').split('?')[0]);
+
+  if (urlPath === '/api/careers/jobs' || urlPath === '/api/careers/jobs/') {
+    void careersProxy.handleJobsList(req, res);
+    return;
+  }
+
+  const jobDetailMatch = urlPath.match(/^\/api\/careers\/jobs\/([^/]+)\/?$/);
+  if (jobDetailMatch) {
+    void careersProxy.handleJobDetail(req, res, jobDetailMatch[1]);
+    return;
+  }
+
+  if (urlPath === '/api/careers/apply' || urlPath === '/api/careers/apply/') {
+    void careersProxy.handleApply(req, res);
+    return;
+  }
+
   const basename = path.posix.basename(urlPath);
 
   if (ROOT_ASSETS.has(basename)) {

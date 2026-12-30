@@ -8,12 +8,11 @@ import {
   X,
 } from '@phosphor-icons/react';
 import {
-  DEPARTMENTS,
   EXPERIENCE_LEVELS,
   JOB_TYPES,
   POPULAR_LOCATIONS,
   WORK_MODES,
-} from '@/data/mockJobs';
+} from '@/data/jobOptions';
 import type {
   DepartmentVertical,
   ExperienceLevel,
@@ -24,9 +23,13 @@ import type {
 
 interface JobFiltersBarProps {
   filters: JobFilters;
-  departmentCounts: Record<DepartmentVertical, number>;
+  departmentCounts?: Record<DepartmentVertical, number>;
   availableSkills: string[];
+  locationOptions?: string[];
   totalCount: number;
+  showVerticalFilter?: boolean;
+  showSalaryFilter?: boolean;
+  showPostedFilter?: boolean;
   onChange: (next: JobFilters) => void;
   onReset: () => void;
 }
@@ -49,13 +52,18 @@ const POSTED_OPTIONS = [
   { label: 'Last 30 days', value: '30' },
 ] as const;
 
-function countActiveAdvancedFilters(filters: JobFilters): number {
+function countActiveAdvancedFilters(
+  filters: JobFilters,
+  showVerticalFilter: boolean,
+  showSalaryFilter: boolean,
+  showPostedFilter: boolean
+): number {
   let count = 0;
-  if (filters.department) count += 1;
+  if (showVerticalFilter && filters.department) count += 1;
   if (filters.jobType) count += 1;
   if (filters.experienceLevel) count += 1;
-  if (filters.minSalaryLpa !== null) count += 1;
-  if (filters.postedWithinDays !== null) count += 1;
+  if (showSalaryFilter && filters.minSalaryLpa !== null) count += 1;
+  if (showPostedFilter && filters.postedWithinDays !== null) count += 1;
   count += filters.skills.length;
   return count;
 }
@@ -64,20 +72,51 @@ export default function JobFiltersBar({
   filters,
   departmentCounts,
   availableSkills,
+  locationOptions,
   totalCount,
+  showVerticalFilter = false,
+  showSalaryFilter = false,
+  showPostedFilter = false,
   onChange,
   onReset,
 }: JobFiltersBarProps) {
   const [expanded, setExpanded] = useState(false);
 
-  const advancedCount = countActiveAdvancedFilters(filters);
+  const advancedCount = countActiveAdvancedFilters(
+    filters,
+    showVerticalFilter,
+    showSalaryFilter,
+    showPostedFilter
+  );
   const hasAnyFilter =
     Boolean(
       filters.query ||
         filters.location ||
         filters.workMode ||
-        filters.department
+        (showVerticalFilter && filters.department)
     ) || advancedCount > 0;
+
+  const visibleSelectCount =
+    2 +
+    (showVerticalFilter ? 1 : 0) +
+    (showSalaryFilter ? 1 : 0) +
+    (showPostedFilter ? 1 : 0);
+
+  const selectGridCols =
+    visibleSelectCount >= 5
+      ? 'lg:grid-cols-5'
+      : visibleSelectCount === 4
+        ? 'lg:grid-cols-4'
+        : visibleSelectCount === 3
+          ? 'lg:grid-cols-3'
+          : 'lg:grid-cols-2';
+
+  const cities =
+    locationOptions && locationOptions.length > 0 ? locationOptions : POPULAR_LOCATIONS;
+
+  const departmentEntries = departmentCounts
+    ? (Object.entries(departmentCounts) as [DepartmentVertical, number][])
+    : [];
 
   function updateField<K extends keyof JobFilters>(
     key: K,
@@ -125,7 +164,7 @@ export default function JobFiltersBar({
               className="w-full bg-transparent text-base md:text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none"
             />
             <datalist id="job-locations-list">
-              {POPULAR_LOCATIONS.map((loc) => (
+              {cities.map((loc) => (
                 <option key={loc} value={loc} />
               ))}
             </datalist>
@@ -203,37 +242,39 @@ export default function JobFiltersBar({
 
       {expanded && (
         <div className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 space-y-5">
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
-            <div>
-              <label
-                htmlFor="filter-vertical"
-                className="mb-2 block text-[11px] font-semibold uppercase tracking-[0.12em] text-blue-700"
-              >
-                Vertical
-              </label>
-              <div className="relative">
-                <select
-                  id="filter-vertical"
-                  value={filters.department}
-                  onChange={(e) =>
-                    updateField('department', e.target.value as DepartmentVertical | '')
-                  }
-                  className="w-full appearance-none rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 pr-10 text-base md:text-sm text-slate-900 transition-colors focus:border-blue-700 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-700/10"
+          <div className={`grid gap-4 sm:grid-cols-2 ${selectGridCols}`}>
+            {showVerticalFilter && departmentEntries.length > 0 && (
+              <div>
+                <label
+                  htmlFor="filter-vertical"
+                  className="mb-2 block text-[11px] font-semibold uppercase tracking-[0.12em] text-blue-700"
                 >
-                  <option value="">All Verticals ({totalCount})</option>
-                  {DEPARTMENTS.map((dept) => (
-                    <option key={dept} value={dept}>
-                      {dept} ({departmentCounts[dept]})
-                    </option>
-                  ))}
-                </select>
-                <CaretDown
-                  size={15}
-                  aria-hidden="true"
-                  className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-blue-700"
-                />
+                  Vertical
+                </label>
+                <div className="relative">
+                  <select
+                    id="filter-vertical"
+                    value={filters.department}
+                    onChange={(e) =>
+                      updateField('department', e.target.value as DepartmentVertical | '')
+                    }
+                    className="w-full appearance-none rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 pr-10 text-base md:text-sm text-slate-900 transition-colors focus:border-blue-700 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-700/10"
+                  >
+                    <option value="">All Verticals ({totalCount})</option>
+                    {departmentEntries.map(([dept, count]) => (
+                      <option key={dept} value={dept}>
+                        {dept} ({count})
+                      </option>
+                    ))}
+                  </select>
+                  <CaretDown
+                    size={15}
+                    aria-hidden="true"
+                    className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-blue-700"
+                  />
+                </div>
               </div>
-            </div>
+            )}
 
             <div>
               <label
@@ -300,103 +341,109 @@ export default function JobFiltersBar({
               </div>
             </div>
 
-            <div>
-              <label
-                htmlFor="filter-salary"
-                className="mb-2 block text-[11px] font-semibold uppercase tracking-[0.12em] text-blue-700"
-              >
-                Minimum Salary
-              </label>
-              <div className="relative">
-                <select
-                  id="filter-salary"
-                  value={filters.minSalaryLpa === null ? '' : String(filters.minSalaryLpa)}
-                  onChange={(e) =>
-                    updateField(
-                      'minSalaryLpa',
-                      e.target.value ? Number(e.target.value) : null
-                    )
-                  }
-                  className="w-full appearance-none rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 pr-10 text-base md:text-sm text-slate-900 transition-colors focus:border-blue-700 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-700/10"
+            {showSalaryFilter && (
+              <div>
+                <label
+                  htmlFor="filter-salary"
+                  className="mb-2 block text-[11px] font-semibold uppercase tracking-[0.12em] text-blue-700"
                 >
-                  {SALARY_OPTIONS.map((opt) => (
-                    <option key={opt.label} value={opt.value}>
-                      {opt.label}
-                    </option>
-                  ))}
-                </select>
-                <CaretDown
-                  size={15}
-                  aria-hidden="true"
-                  className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-blue-700"
-                />
-              </div>
-            </div>
-
-            <div>
-              <label
-                htmlFor="filter-posted"
-                className="mb-2 block text-[11px] font-semibold uppercase tracking-[0.12em] text-blue-700"
-              >
-                Date Posted
-              </label>
-              <div className="relative">
-                <select
-                  id="filter-posted"
-                  value={
-                    filters.postedWithinDays === null
-                      ? ''
-                      : String(filters.postedWithinDays)
-                  }
-                  onChange={(e) =>
-                    updateField(
-                      'postedWithinDays',
-                      e.target.value ? Number(e.target.value) : null
-                    )
-                  }
-                  className="w-full appearance-none rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 pr-10 text-base md:text-sm text-slate-900 transition-colors focus:border-blue-700 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-700/10"
-                >
-                  {POSTED_OPTIONS.map((opt) => (
-                    <option key={opt.label} value={opt.value}>
-                      {opt.label}
-                    </option>
-                  ))}
-                </select>
-                <CaretDown
-                  size={15}
-                  aria-hidden="true"
-                  className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-blue-700"
-                />
-              </div>
-            </div>
-          </div>
-
-          <div className="border-t border-slate-100 pt-4">
-            <p className="mb-2.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-blue-700">
-              Core Skills
-            </p>
-            <div className="flex flex-wrap gap-2">
-              {availableSkills.slice(0, 14).map((skill) => {
-                const selected = filters.skills.includes(skill);
-                return (
-                  <button
-                    key={skill}
-                    type="button"
-                    aria-pressed={selected}
-                    onClick={() => toggleSkill(skill)}
-                    className={`inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-xs font-medium transition-colors ${
-                      selected
-                        ? 'bg-slate-900 text-white'
-                        : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-                    }`}
+                  Minimum Salary
+                </label>
+                <div className="relative">
+                  <select
+                    id="filter-salary"
+                    value={filters.minSalaryLpa === null ? '' : String(filters.minSalaryLpa)}
+                    onChange={(e) =>
+                      updateField(
+                        'minSalaryLpa',
+                        e.target.value ? Number(e.target.value) : null
+                      )
+                    }
+                    className="w-full appearance-none rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 pr-10 text-base md:text-sm text-slate-900 transition-colors focus:border-blue-700 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-700/10"
                   >
-                    {skill}
-                    {selected && <X size={12} />}
-                  </button>
-                );
-              })}
-            </div>
+                    {SALARY_OPTIONS.map((opt) => (
+                      <option key={opt.label} value={opt.value}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                  <CaretDown
+                    size={15}
+                    aria-hidden="true"
+                    className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-blue-700"
+                  />
+                </div>
+              </div>
+            )}
+
+            {showPostedFilter && (
+              <div>
+                <label
+                  htmlFor="filter-posted"
+                  className="mb-2 block text-[11px] font-semibold uppercase tracking-[0.12em] text-blue-700"
+                >
+                  Date Posted
+                </label>
+                <div className="relative">
+                  <select
+                    id="filter-posted"
+                    value={
+                      filters.postedWithinDays === null
+                        ? ''
+                        : String(filters.postedWithinDays)
+                    }
+                    onChange={(e) =>
+                      updateField(
+                        'postedWithinDays',
+                        e.target.value ? Number(e.target.value) : null
+                      )
+                    }
+                    className="w-full appearance-none rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 pr-10 text-base md:text-sm text-slate-900 transition-colors focus:border-blue-700 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-700/10"
+                  >
+                    {POSTED_OPTIONS.map((opt) => (
+                      <option key={opt.label} value={opt.value}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                  <CaretDown
+                    size={15}
+                    aria-hidden="true"
+                    className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-blue-700"
+                  />
+                </div>
+              </div>
+            )}
           </div>
+
+          {availableSkills.length > 0 && (
+            <div className="border-t border-slate-100 pt-4">
+              <p className="mb-2.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-blue-700">
+                Core Skills
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {availableSkills.slice(0, 14).map((skill) => {
+                  const selected = filters.skills.includes(skill);
+                  return (
+                    <button
+                      key={skill}
+                      type="button"
+                      aria-pressed={selected}
+                      onClick={() => toggleSkill(skill)}
+                      className={`inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-xs font-medium transition-colors ${
+                        selected
+                          ? 'bg-slate-900 text-white'
+                          : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                      }`}
+                    >
+                      {skill}
+                      {selected && <X size={12} />}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
         </div>
       )}
     </section>

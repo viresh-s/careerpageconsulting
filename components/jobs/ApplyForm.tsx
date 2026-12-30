@@ -3,6 +3,7 @@ import {
   type CSSProperties,
   type DragEvent,
   type FormEvent,
+  type KeyboardEvent,
   useMemo,
   useRef,
   useState,
@@ -12,7 +13,7 @@ import {
   Briefcase,
   Buildings,
   Check,
-  CheckCircle,
+  Copy,
   CurrencyInr,
   EnvelopeSimple,
   FileText,
@@ -23,19 +24,35 @@ import {
   Trash,
   UploadSimple,
   User,
+  WarningCircle,
   X,
 } from '@phosphor-icons/react';
 import ThemedSelect from '@/components/jobs/ThemedSelect';
 import { submitApplication } from '@/services/jobsApi';
 import type {
   JobApplicationInput,
-  JobApplicationResult,
   JobListing,
 } from '@/types/job';
+
+export interface SubmittedMeta {
+  applicationId: string | null;
+  resumeFileName: string;
+  duplicate: boolean;
+}
 
 interface ApplyFormProps {
   job: JobListing;
   onDone?: () => void;
+  onSubmitted?: (meta: SubmittedMeta) => void;
+}
+
+interface SubmissionOutcome {
+  kind: 'success' | 'duplicate';
+  referenceId: string | null;
+  message: string;
+  applicantName: string;
+  jobTitle: string;
+  resumeFileName: string;
 }
 
 const MAX_RESUME_BYTES = 5 * 1024 * 1024;
@@ -69,8 +86,30 @@ const FIELD_DOM_IDS: Record<string, string> = {
   highestQualification: 'apply-qualification',
   totalExperience: 'apply-experience',
   keySkills: 'apply-key-skills',
+  currentCompany: 'apply-company',
+  currentCtcAnnual: 'apply-current-ctc',
   resumeFile: 'apply-resume-dropzone',
+  communicationConsent: 'apply-communication-consent',
 };
+
+const API_FIELD_TO_FORM_FIELD: Record<string, string> = {
+  full_name: 'fullName',
+  email: 'email',
+  mobile: 'phone',
+  location: 'currentLocation',
+  qualification: 'highestQualification',
+  experience: 'totalExperience',
+  skills: 'keySkills',
+  current_company: 'currentCompany',
+  current_ctc: 'currentCtcAnnual',
+  resume: 'resumeFile',
+  consent: 'communicationConsent',
+};
+
+function isValidMobile(value: string): boolean {
+  const cleaned = value.replace(/[\s+\-()]/g, '');
+  return /^\d{7,15}$/.test(cleaned);
+}
 
 const REQUIRED_ORDER = [
   'fullName',
@@ -167,12 +206,15 @@ function FieldLabel({
   );
 }
 
-export default function ApplyForm({ job, onDone }: ApplyFormProps) {
+export default function ApplyForm({ job, onDone, onSubmitted }: ApplyFormProps) {
   const [submitting, setSubmitting] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [submitAttempted, setSubmitAttempted] = useState(false);
-  const [result, setResult] = useState<JobApplicationResult | null>(null);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [roleClosed, setRoleClosed] = useState(false);
+  const [result, setResult] = useState<SubmissionOutcome | null>(null);
+  const [copiedId, setCopiedId] = useState(false);
   const [otherQualification, setOtherQualification] = useState('');
   const replaceInputRef = useRef<HTMLInputElement>(null);
 
@@ -201,7 +243,7 @@ export default function ApplyForm({ job, onDone }: ApplyFormProps) {
     let count = 0;
     if (form.fullName.trim()) count += 1;
     if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) count += 1;
-    if (form.phone.replace(/\D/g, '').length >= 10) count += 1;
+    if (isValidMobile(form.phone)) count += 1;
     if (form.currentLocation.trim()) count += 1;
     if (resolvedQualification) count += 1;
     if (form.totalExperience) count += 1;
@@ -240,9 +282,9 @@ export default function ApplyForm({ job, onDone }: ApplyFormProps) {
           ? null
           : 'Enter a valid email address.';
       case 'phone':
-        return form.phone.replace(/\D/g, '').length >= 10
+        return isValidMobile(form.phone)
           ? null
-          : 'Enter a valid 10-digit mobile number.';
+          : 'Enter a valid mobile number (7–15 digits).';
       case 'currentLocation':
         return form.currentLocation.trim() ? null : 'Current location is required.';
       case 'highestQualification':
@@ -281,6 +323,34 @@ export default function ApplyForm({ job, onDone }: ApplyFormProps) {
     });
   }
 
+  function handleSkillsKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
+    if (e.key !== 'Enter' || e.shiftKey || e.nativeEvent.isComposing) return;
+    e.preventDefault();
+
+    const textarea = e.currentTarget;
+    const start = textarea.selectionStart ?? form.keySkills.length;
+    const end = textarea.selectionEnd ?? form.keySkills.length;
+    const before = form.keySkills.slice(0, start).trimEnd();
+    const after = form.keySkills.slice(end).trimStart();
+
+    if (!before || before.endsWith(',')) {
+      const normalizedBefore = before.endsWith(',') ? `${before} ` : before;
+      const next = `${normalizedBefore}${after}`;
+      setField('keySkills', next);
+      window.requestAnimationFrame(() => {
+        textarea.setSelectionRange(normalizedBefore.length, normalizedBefore.length);
+      });
+      return;
+    }
+
+    const nextBefore = `${before}, `;
+    const next = after ? `${nextBefore}${after}` : nextBefore;
+    setField('keySkills', next);
+    window.requestAnimationFrame(() => {
+      textarea.setSelectionRange(nextBefore.length, nextBefore.length);
+    });
+  }
+
   function toggleSuggestedSkill(skill: string) {
     const currentTokens = parseSkillTokens(form.keySkills);
     const exists = currentTokens.some(
@@ -313,6 +383,19 @@ export default function ApplyForm({ job, onDone }: ApplyFormProps) {
     handleFileSelection(e.dataTransfer.files?.[0]);
   }
 
+  function focusField(fieldKey: string) {
+    const el = document.getElementById(FIELD_DOM_IDS[fieldKey]);
+    el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    if (
+      el instanceof HTMLInputElement ||
+      el instanceof HTMLSelectElement ||
+      el instanceof HTMLTextAreaElement ||
+      el instanceof HTMLButtonElement
+    ) {
+      window.setTimeout(() => el.focus({ preventScroll: true }), 180);
+    }
+  }
+
   function validateForm(): boolean {
     const nextErrors: Record<string, string> = {};
     for (const key of REQUIRED_ORDER) {
@@ -322,97 +405,263 @@ export default function ApplyForm({ job, onDone }: ApplyFormProps) {
     setErrors(nextErrors);
 
     const firstKey = REQUIRED_ORDER.find((key) => nextErrors[key]);
-    if (firstKey) {
-      const el = document.getElementById(FIELD_DOM_IDS[firstKey]);
-      el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      if (
-        el instanceof HTMLInputElement ||
-        el instanceof HTMLSelectElement ||
-        el instanceof HTMLTextAreaElement ||
-        el instanceof HTMLButtonElement
-      ) {
-        window.setTimeout(() => el.focus({ preventScroll: true }), 180);
-      }
-    }
+    if (firstKey) focusField(firstKey);
 
     return Object.keys(nextErrors).length === 0;
   }
 
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (roleClosed) return;
     setSubmitAttempted(true);
+    setSubmitError(null);
     if (!validateForm()) return;
 
     setSubmitting(true);
     try {
-      const payload: JobApplicationInput =
-        form.highestQualification === 'Other'
-          ? { ...form, highestQualification: otherQualification.trim() }
-          : form;
-      const confirmation = await submitApplication(payload);
-      setResult(confirmation);
+      const cleanedSkills = parseSkillTokens(form.keySkills).join(', ');
+      const payload: JobApplicationInput = {
+        ...form,
+        keySkills: cleanedSkills,
+        highestQualification:
+          form.highestQualification === 'Other'
+            ? otherQualification.trim()
+            : form.highestQualification,
+      };
+      const response = await submitApplication(payload);
+
+      switch (response.status) {
+        case 'success': {
+          const refId = response.applicationId !== null ? String(response.applicationId) : null;
+          setResult({
+            kind: 'success',
+            referenceId: refId,
+            message: response.message,
+            applicantName: response.applicantName,
+            jobTitle: response.jobTitle,
+            resumeFileName: response.resumeFileName,
+          });
+          onSubmitted?.({
+            applicationId: refId,
+            resumeFileName: response.resumeFileName,
+            duplicate: false,
+          });
+          break;
+        }
+        case 'duplicate':
+          setResult({
+            kind: 'duplicate',
+            referenceId: null,
+            message: response.message,
+            applicantName: response.applicantName,
+            jobTitle: response.jobTitle,
+            resumeFileName: response.resumeFileName,
+          });
+          onSubmitted?.({
+            applicationId: null,
+            resumeFileName: response.resumeFileName,
+            duplicate: true,
+          });
+          break;
+        case 'validation_error': {
+          const mappedErrors: Record<string, string> = {};
+          for (const [apiKey, message] of Object.entries(response.fieldErrors)) {
+            const formKey = API_FIELD_TO_FORM_FIELD[apiKey];
+            if (formKey) mappedErrors[formKey] = message;
+          }
+          if (Object.keys(mappedErrors).length > 0) {
+            setErrors(mappedErrors);
+            const firstKey = Object.keys(mappedErrors)[0];
+            focusField(firstKey);
+          }
+          setSubmitError(response.message);
+          break;
+        }
+        case 'role_closed':
+          setRoleClosed(true);
+          setSubmitError(response.message);
+          break;
+        case 'file_too_large':
+        case 'unsupported_type':
+          setErrors((prev) => ({ ...prev, resumeFile: response.message }));
+          focusField('resumeFile');
+          setSubmitError(response.message);
+          break;
+        case 'rate_limited':
+        case 'unavailable':
+        case 'error':
+          setSubmitError(response.message);
+          break;
+      }
     } finally {
       setSubmitting(false);
     }
   }
 
   if (result) {
+    const isDuplicate = result.kind === 'duplicate';
+    const roleMeta = [job.location, job.workMode].filter(Boolean).join(' · ');
+    const subtitleText = (() => {
+      const raw = (result.message || '').trim();
+      if (!isDuplicate) {
+        const stripped = raw.replace(/^thank\s*you[\s,!.:;\u2013\u2014-]+/i, '').trim();
+        if (!stripped) return 'Your application has been received.';
+        return stripped.charAt(0).toUpperCase() + stripped.slice(1);
+      }
+      const deduped = raw.replace(/\s*we have your application\.?\s*$/i, '').trim();
+      return deduped || 'You have already applied for this role.';
+    })();
+
+    async function handleCopyId() {
+      if (!result?.referenceId) return;
+      try {
+        await navigator.clipboard.writeText(`#${result.referenceId}`);
+        setCopiedId(true);
+        window.setTimeout(() => setCopiedId(false), 2000);
+      } catch {
+        // Ignore clipboard errors in restricted contexts.
+      }
+    }
+
     return (
-      <div>
-        <div className="job-hero-wash border-b px-5 py-7 text-center sm:px-7">
-          <span className="mx-auto inline-flex h-12 w-12 items-center justify-center rounded-2xl border border-slate-200 bg-white text-blue-700 shadow-sm">
-            <CheckCircle size={24} weight="duotone" aria-hidden="true" />
-          </span>
-          <p className="mt-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-blue-700">
-            Application Submitted
+      <div className="bg-white">
+        <div className="job-hero-wash border-b px-6 py-9 text-center sm:px-10 sm:py-11">
+          <img
+            src="/assets/careerpage.svg"
+            alt="CareerPage Consulting"
+            className="mx-auto h-9 w-auto sm:h-10"
+          />
+          <p className="mt-5 text-[11px] font-semibold uppercase tracking-[0.14em] text-blue-700">
+            {isDuplicate ? 'Already Applied' : 'Application Submitted'}
           </p>
-          <h1 className="mt-1 text-2xl font-medium tracking-[-0.03em] text-slate-900">
-            Thank you, {result.applicantName}
+          <h1 className="mt-1.5 text-2xl sm:text-3xl font-medium tracking-[-0.03em] text-slate-900">
+            {isDuplicate ? 'We have your application' : `Thank you, ${result.applicantName}`}
           </h1>
-          <p className="mx-auto mt-1.5 max-w-md text-sm text-slate-600">
-            Your application for{' '}
-            <strong className="font-semibold text-slate-900">{result.jobTitle}</strong>{' '}
-            has been submitted.
+          <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-slate-600">
+            {subtitleText}
           </p>
         </div>
 
-        <div className="space-y-4 p-5 sm:p-6">
-          <div className="mx-auto max-w-md rounded-2xl border border-slate-200 bg-slate-50/70 p-4 text-xs space-y-2.5">
-            <div className="flex justify-between gap-4">
-              <span className="text-slate-500">Reference ID</span>
-              <span className="font-semibold text-slate-900 tabular-nums">
-                {result.referenceId}
-              </span>
+        <div className="space-y-6 p-6 sm:p-8">
+          <dl className="overflow-hidden rounded-2xl border border-slate-200 bg-slate-50/60 divide-y divide-slate-200/80 text-sm">
+            {result.referenceId && (
+              <div className="flex items-center justify-between gap-4 px-4 py-3.5 sm:px-5">
+                <dt className="text-slate-500">Application ID</dt>
+                <dd className="flex items-center gap-2">
+                  <span className="font-semibold text-slate-900 tabular-nums">
+                    #{result.referenceId}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleCopyId}
+                    aria-label="Copy application ID"
+                    title={copiedId ? 'Copied' : 'Copy ID'}
+                    className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 transition-colors hover:border-slate-300 hover:text-slate-900 cursor-pointer"
+                  >
+                    {copiedId ? (
+                      <Check size={13} weight="bold" className="text-blue-700" aria-hidden="true" />
+                    ) : (
+                      <Copy size={13} aria-hidden="true" />
+                    )}
+                  </button>
+                </dd>
+              </div>
+            )}
+
+            <div className="flex items-start justify-between gap-4 px-4 py-3.5 sm:px-5">
+              <dt className="shrink-0 text-slate-500">Role</dt>
+              <dd className="min-w-0 text-right">
+                <span className="block font-medium text-slate-900 break-words">
+                  {result.jobTitle}
+                </span>
+                {roleMeta && (
+                  <span className="mt-0.5 block text-xs text-slate-500">
+                    {roleMeta}
+                  </span>
+                )}
+              </dd>
             </div>
-            <div className="flex justify-between gap-4 border-t border-slate-200/80 pt-2.5">
-              <span className="text-slate-500">Attached Resume</span>
-              <span className="truncate font-medium text-slate-800">
-                {result.resumeFileName}
-              </span>
+
+            {result.resumeFileName && (
+              <div className="flex items-center justify-between gap-4 px-4 py-3.5 sm:px-5">
+                <dt className="shrink-0 text-slate-500">Attached Resume</dt>
+                <dd className="flex min-w-0 items-center gap-1.5 font-medium text-slate-800">
+                  <FileText size={15} weight="duotone" className="shrink-0 text-blue-700" aria-hidden="true" />
+                  <span className="truncate">{result.resumeFileName}</span>
+                </dd>
+              </div>
+            )}
+
+            <div className="flex items-center justify-between gap-4 px-4 py-3.5 sm:px-5">
+              <dt className="shrink-0 text-slate-500">Status</dt>
+              <dd className="inline-flex items-center gap-2 font-medium text-blue-700 text-right">
+                <span aria-hidden="true" className="h-1.5 w-1.5 shrink-0 rounded-full bg-blue-700" />
+                <span>Received by Careerpage Consulting</span>
+              </dd>
             </div>
-            <div className="flex justify-between gap-4 border-t border-slate-200/80 pt-2.5">
-              <span className="text-slate-500">Pipeline Status</span>
-              <span className="font-medium text-blue-700">
-                Received by Careerpage Consulting
-              </span>
-            </div>
+          </dl>
+
+          <div>
+            <p className="mb-3 text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500">
+              What happens next
+            </p>
+            <ol className="grid gap-3 sm:grid-cols-3">
+              {[
+                ['01', 'Profile Review', 'Our recruiters review your experience and CV.'],
+                ['02', 'Shortlisting', 'Shortlisted profiles are contacted directly.'],
+                ['03', 'Next Steps', 'Interview rounds are coordinated with the team.'],
+              ].map(([num, title, desc]) => (
+                <li
+                  key={num}
+                  className="border-t-2 border-blue-100 pt-3 space-y-1"
+                >
+                  <span className="block text-[11px] font-semibold tabular-nums text-blue-700">
+                    {num}
+                  </span>
+                  <p className="text-xs font-semibold text-slate-900">{title}</p>
+                  <p className="text-xs leading-relaxed text-slate-500">{desc}</p>
+                </li>
+              ))}
+            </ol>
           </div>
 
-          <div className="flex flex-wrap items-center justify-center gap-3">
+          <div className="flex flex-col-reverse items-center justify-center gap-3 border-t border-slate-100 pt-6 sm:flex-row">
+            <Link
+              to="/jobs?view=applied"
+              className="inline-flex h-10 w-full sm:w-auto items-center justify-center rounded-full border border-slate-200 bg-white px-6 text-sm font-medium text-slate-700 transition-colors hover:border-slate-400 hover:text-slate-900"
+            >
+              View Applied History
+            </Link>
             {onDone ? (
               <button
                 type="button"
                 onClick={onDone}
-                className="inline-flex h-10 items-center justify-center rounded-full bg-black px-7 text-sm font-medium text-white transition-all hover:shadow-md hover:brightness-110 recruit-gradient cursor-pointer"
+                className="fdc-button fdc-submit w-full sm:w-auto"
               >
-                Back to Jobs
+                <span className="fdc-points" aria-hidden="true">
+                  {Array.from({ length: 10 }, (_, i) => (
+                    <i
+                      key={i}
+                      style={{ '--i': i, left: `${4 + 10 * i}%` } as CSSProperties}
+                    />
+                  ))}
+                </span>
+                <span className="fdc-inner">Back to Jobs</span>
               </button>
             ) : (
               <Link
                 to="/jobs"
-                className="inline-flex h-10 items-center justify-center rounded-full bg-black px-7 text-sm font-medium text-white transition-all hover:shadow-md hover:brightness-110 recruit-gradient"
+                className="fdc-button fdc-submit w-full sm:w-auto"
               >
-                Browse More Jobs
+                <span className="fdc-points" aria-hidden="true">
+                  {Array.from({ length: 10 }, (_, i) => (
+                    <i
+                      key={i}
+                      style={{ '--i': i, left: `${4 + 10 * i}%` } as CSSProperties}
+                    />
+                  ))}
+                </span>
+                <span className="fdc-inner">Browse More Jobs</span>
               </Link>
             )}
           </div>
@@ -668,6 +917,7 @@ export default function ApplyForm({ job, onDone }: ApplyFormProps) {
               rows={2}
               value={form.keySkills}
               onChange={(e) => setField('keySkills', e.target.value)}
+              onKeyDown={handleSkillsKeyDown}
               onBlur={() => handleBlur('keySkills')}
               placeholder="Enter your key skills (e.g. Python, Java, Project Management)"
               className={getTextareaClass(Boolean(errors.keySkills))}
@@ -725,9 +975,12 @@ export default function ApplyForm({ job, onDone }: ApplyFormProps) {
                   value={form.currentCompany}
                   onChange={(e) => setField('currentCompany', e.target.value)}
                   placeholder="Enter your current company name"
-                  className={getInputClass(false, 'pl-10 pr-4')}
+                  className={getInputClass(Boolean(errors.currentCompany), 'pl-10 pr-4')}
                 />
               </div>
+              {errors.currentCompany && (
+                <p className="mt-1.5 text-xs text-red-600">{errors.currentCompany}</p>
+              )}
             </div>
 
             <div>
@@ -743,12 +996,16 @@ export default function ApplyForm({ job, onDone }: ApplyFormProps) {
                 <input
                   id="apply-current-ctc"
                   type="text"
+                  inputMode="numeric"
                   value={form.currentCtcAnnual}
                   onChange={(e) => setField('currentCtcAnnual', e.target.value)}
-                  placeholder="Enter current annual salary"
-                  className={getInputClass(false, 'pl-10 pr-4')}
+                  placeholder="e.g. 18,00,000"
+                  className={getInputClass(Boolean(errors.currentCtcAnnual), 'pl-10 pr-4')}
                 />
               </div>
+              {errors.currentCtcAnnual && (
+                <p className="mt-1.5 text-xs text-red-600">{errors.currentCtcAnnual}</p>
+              )}
             </div>
           </div>
         </section>
@@ -885,8 +1142,38 @@ export default function ApplyForm({ job, onDone }: ApplyFormProps) {
                 I agree to receive job alerts, recruitment updates and other relevant communication via email, SMS or WhatsApp.
               </span>
             </label>
+            {errors.communicationConsent && (
+              <p className="mt-1.5 text-xs text-red-600">
+                {errors.communicationConsent}
+              </p>
+            )}
           </div>
         </section>
+
+        {submitError && (
+          <div
+            role="alert"
+            className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-red-200 bg-red-50/70 px-4 py-3 text-sm text-red-800"
+          >
+            <span className="inline-flex items-start gap-2">
+              <WarningCircle
+                size={18}
+                weight="duotone"
+                className="mt-0.5 shrink-0"
+                aria-hidden="true"
+              />
+              <span>{submitError}</span>
+            </span>
+            {roleClosed && (
+              <Link
+                to="/jobs"
+                className="inline-flex items-center rounded-full border border-red-300 bg-white px-3.5 py-1 text-xs font-semibold text-red-800 transition-colors hover:bg-red-100"
+              >
+                Browse Open Jobs
+              </Link>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Footer action strip */}
@@ -894,8 +1181,8 @@ export default function ApplyForm({ job, onDone }: ApplyFormProps) {
         <div className="text-xs text-slate-500">
           {submitAttempted && errorCount > 0 ? (
             <p role="alert" className="font-medium text-red-600 tabular-nums">
-              Please complete {errorCount} required{' '}
-              {errorCount === 1 ? 'field' : 'fields'} above.
+              Please check {errorCount}{' '}
+              {errorCount === 1 ? 'highlighted field' : 'highlighted fields'} above.
             </p>
           ) : (
             <span>
@@ -905,7 +1192,9 @@ export default function ApplyForm({ job, onDone }: ApplyFormProps) {
         </div>
         <button
           type="submit"
-          disabled={submitting}
+          disabled={submitting || roleClosed}
+          data-submitting={submitting ? 'true' : undefined}
+          aria-busy={submitting || undefined}
           className="fdc-button fdc-submit w-full sm:w-auto"
         >
           <span className="fdc-points" aria-hidden="true">

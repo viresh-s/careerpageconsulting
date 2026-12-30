@@ -1,14 +1,12 @@
 import { Link } from 'react-router-dom';
-import {
-  BookmarkSimple,
-  MapPin,
-  Scales,
-} from '@phosphor-icons/react';
+import { BookmarkSimple, MapPin, Scales } from '@phosphor-icons/react';
 import IndustryArtwork from '@/components/jobs/IndustryArtwork';
 import {
   DEPARTMENT_ARTWORK,
   INDUSTRY_ASSETS_BASE,
 } from '@/components/jobs/industryVisuals';
+import { getCleanPlainSummary } from '@/services/descriptionParser';
+import { getDisplayClientLabel } from '@/services/jobsApi';
 import type { JobListing } from '@/types/job';
 
 export { DEPARTMENT_ARTWORK, INDUSTRY_ASSETS_BASE };
@@ -18,19 +16,23 @@ interface JobCardProps {
   selected?: boolean;
   onSelect?: (job: JobListing) => void;
   saved?: boolean;
-  onToggleSave?: (slug: string) => void;
+  onToggleSave?: (id: string) => void;
   compared?: boolean;
-  onToggleCompare?: (slug: string) => void;
+  onToggleCompare?: (id: string) => void;
+  applied?: boolean;
+  appliedLabel?: string;
 }
 
-function formatCompactSalary(job: JobListing): string {
-  if (job.jobType === 'Internship') {
-    return '₹35k–45k/mo';
+function formatCompactSalary(job: JobListing): string | null {
+  if (typeof job.salaryMinLpa === 'number' && typeof job.salaryMaxLpa === 'number') {
+    if (job.jobType === 'Internship') return '₹35k–45k/mo';
+    return `₹${job.salaryMinLpa}L–${job.salaryMaxLpa}L PA`;
   }
-  return `₹${job.salaryMinLpa}L–${job.salaryMaxLpa}L PA`;
+  return job.salaryLabel?.trim() || null;
 }
 
-function formatPostedDate(isoDate: string, fallback: string): string {
+function formatPostedDate(isoDate?: string, fallback = ''): string {
+  if (!isoDate) return fallback;
   const parsed = new Date(`${isoDate}T00:00:00`);
   if (Number.isNaN(parsed.getTime())) return fallback;
   return parsed.toLocaleDateString('en-GB', {
@@ -48,15 +50,23 @@ export default function JobCard({
   onToggleSave,
   compared = false,
   onToggleCompare,
+  applied = false,
+  appliedLabel,
 }: JobCardProps) {
   const hasActions = Boolean(onToggleSave || onToggleCompare);
+  const salaryText = formatCompactSalary(job);
+  const metaParts = [job.location, job.workMode, job.experienceYears || job.experienceLevel].filter(
+    Boolean
+  );
+  const visualGroup = job.department || '';
 
   if (onSelect) {
     return (
       <article
         onClick={() => onSelect(job)}
-        className={`group cursor-pointer rounded-2xl border p-4 job-card-flat ${selected ? 'job-card-flat-selected' : ''
-          }`}
+        className={`group cursor-pointer rounded-2xl border p-4 job-card-flat ${
+          selected ? 'job-card-flat-selected' : ''
+        }`}
       >
         <div className="flex items-start gap-3.5">
           <button
@@ -69,7 +79,7 @@ export default function JobCard({
             className="flex min-w-0 flex-1 items-start gap-3.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 focus-visible:ring-offset-2 rounded-xl"
           >
             <IndustryArtwork
-              department={job.department}
+              department={visualGroup}
               title={job.title}
               size="sm"
               lazy
@@ -77,17 +87,18 @@ export default function JobCard({
 
             <div className="min-w-0 flex-1">
               <h3
-                className={`line-clamp-2 text-[15px] font-semibold leading-snug tracking-[-0.015em] ${selected
-                  ? 'text-blue-700'
-                  : 'text-slate-900'
-                  }`}
+                className={`line-clamp-2 text-[15px] font-semibold leading-snug tracking-[-0.015em] ${
+                  selected ? 'text-blue-700' : 'text-slate-900'
+                }`}
               >
                 {job.title}
               </h3>
 
-              <p className="mt-1 truncate text-[13px] text-slate-500">
-                {job.location} · {job.workMode} · {job.experienceLevel}
-              </p>
+              {metaParts.length > 0 && (
+                <p className="mt-1 truncate text-[13px] text-slate-500">
+                  {metaParts.join(' · ')}
+                </p>
+              )}
             </div>
           </button>
 
@@ -101,10 +112,11 @@ export default function JobCard({
                 e.stopPropagation();
                 onToggleSave(job.slug);
               }}
-              className={`-mr-1 -mt-0.5 grid h-9 w-9 sm:h-8 sm:w-8 shrink-0 place-items-center rounded-full transition-colors cursor-pointer ${saved
-                ? 'bg-blue-50 text-blue-700'
-                : 'text-slate-400 hover:bg-slate-100 hover:text-slate-900'
-                }`}
+              className={`-mr-1 -mt-0.5 grid h-9 w-9 sm:h-8 sm:w-8 shrink-0 place-items-center rounded-full transition-colors cursor-pointer ${
+                saved
+                  ? 'bg-blue-50 text-blue-700'
+                  : 'text-slate-400 hover:bg-slate-100 hover:text-slate-900'
+              }`}
             >
               <BookmarkSimple
                 size={16}
@@ -115,51 +127,83 @@ export default function JobCard({
           )}
         </div>
 
-        <div className="mt-3.5 flex items-center justify-between gap-2 pl-0 sm:pl-[54px] text-xs">
-          <div className="flex min-w-0 items-center gap-2">
-            <span className="font-semibold text-slate-900 tabular-nums">
-              {formatCompactSalary(job)}
-            </span>
-            <span aria-hidden="true" className="text-slate-300">
-              ·
-            </span>
-            <span className="truncate text-slate-400">{job.postedAgo}</span>
-          </div>
+        {(salaryText || job.postedAgo || job.jobType || hasActions || applied) && (
+          <div className="mt-3.5 flex items-center justify-between gap-2 pl-0 sm:pl-[54px] text-xs">
+            <div className="flex min-w-0 items-center gap-2">
+              {applied && appliedLabel ? (
+                <span className="truncate font-medium text-slate-600">{appliedLabel}</span>
+              ) : salaryText ? (
+                <>
+                  <span className="font-semibold text-slate-900 tabular-nums">
+                    {salaryText}
+                  </span>
+                  {job.postedAgo && (
+                    <span aria-hidden="true" className="text-slate-300">
+                      ·
+                    </span>
+                  )}
+                </>
+              ) : job.jobType ? (
+                <>
+                  <span className="font-medium text-slate-700">{job.jobType}</span>
+                  {job.postedAgo && (
+                    <span aria-hidden="true" className="text-slate-300">
+                      ·
+                    </span>
+                  )}
+                </>
+              ) : null}
+              {!appliedLabel && job.postedAgo && (
+                <span className="truncate text-slate-400">{job.postedAgo}</span>
+              )}
+            </div>
 
-          {hasActions && onToggleCompare ? (
-            <button
-              type="button"
-              aria-pressed={compared}
-              onClick={(e) => {
-                e.stopPropagation();
-                onToggleCompare(job.slug);
-              }}
-              className={`inline-flex shrink-0 items-center gap-1 rounded-full px-3 py-1.5 sm:px-2.5 sm:py-1 text-[11px] font-medium transition-colors cursor-pointer ${compared
-                ? 'bg-slate-900 text-white'
-                : 'text-slate-500 hover:bg-slate-100 hover:text-slate-900'
-                }`}
-            >
-              <Scales
-                size={12}
-                weight={compared ? 'fill' : 'regular'}
-                aria-hidden="true"
-              />
-              {compared ? 'Added' : 'Compare'}
-            </button>
-          ) : !hasActions ? (
-            <span
-              className={`font-medium ${selected ? 'text-blue-700' : 'text-slate-500'
-                }`}
-            >
-              {selected ? 'Viewing' : 'Open'}
-            </span>
-          ) : null}
-        </div>
+            <div className="flex shrink-0 items-center gap-1.5">
+              {applied && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-medium text-slate-600">
+                  <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-blue-700" />
+                  Applied
+                </span>
+              )}
+              {hasActions && onToggleCompare ? (
+                <button
+                  type="button"
+                  aria-pressed={compared}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onToggleCompare(job.slug);
+                  }}
+                  className={`inline-flex shrink-0 items-center gap-1 rounded-full px-3 py-1.5 sm:px-2.5 sm:py-1 text-[11px] font-medium transition-colors cursor-pointer ${
+                    compared
+                      ? 'bg-slate-900 text-white'
+                      : 'text-slate-500 hover:bg-slate-100 hover:text-slate-900'
+                  }`}
+                >
+                  <Scales
+                    size={12}
+                    weight={compared ? 'fill' : 'regular'}
+                    aria-hidden="true"
+                  />
+                  {compared ? 'Added' : 'Compare'}
+                </button>
+              ) : !hasActions && !applied ? (
+                <span
+                  className={`font-medium ${selected ? 'text-blue-700' : 'text-slate-500'}`}
+                >
+                  {selected ? 'Viewing' : 'Open'}
+                </span>
+              ) : null}
+            </div>
+          </div>
+        )}
       </article>
     );
   }
 
   const visibleSkills = job.skills.slice(0, 3);
+  const subheading = getDisplayClientLabel(job.client, job.department);
+  const descriptionText =
+    job.summary || (job.description ? getCleanPlainSummary(job.description, 220) : '');
 
   return (
     <Link
@@ -169,7 +213,7 @@ export default function JobCard({
       <div>
         <div className="flex items-start gap-3">
           <IndustryArtwork
-            department={job.department}
+            department={visualGroup}
             title={job.title}
             size="lg"
             lazy
@@ -180,41 +224,49 @@ export default function JobCard({
             <h3 className="line-clamp-2 text-[15px] font-semibold leading-snug tracking-[-0.015em] text-slate-900">
               {job.title}
             </h3>
-            <p className="mt-1 truncate text-[11px] font-medium uppercase tracking-[0.06em] text-blue-700/80">
-              {job.department}
-            </p>
+            {subheading && (
+              <p className="mt-1 truncate text-[11px] font-medium uppercase tracking-[0.06em] text-blue-700/80">
+                {subheading}
+              </p>
+            )}
           </div>
         </div>
 
-        <p className="mt-3 flex items-center gap-1.5 text-xs font-medium text-slate-600">
-          <MapPin size={13} className="shrink-0 text-blue-600" aria-hidden="true" />
-          <span className="truncate uppercase tracking-wide">
-            {job.location}, India
-          </span>
-        </p>
+        {job.location && (
+          <p className="mt-3 flex items-center gap-1.5 text-xs font-medium text-slate-600">
+            <MapPin size={13} className="shrink-0 text-blue-600" aria-hidden="true" />
+            <span className="truncate uppercase tracking-wide">{job.location}</span>
+          </p>
+        )}
 
-        <div className="mt-2.5 grid grid-cols-3 items-center gap-1.5 border-y border-slate-100 py-2 text-[11px] font-semibold text-slate-900 tabular-nums">
-          <span className="truncate">{job.experienceLevel}</span>
-          <span className="truncate text-center font-medium text-slate-600">
-            {job.workMode}
-          </span>
-          <span className="truncate text-right">{formatCompactSalary(job)}</span>
-        </div>
-
-        <p className="mt-2.5 line-clamp-3 text-[13px] leading-relaxed text-slate-600">
-          {job.summary}
-        </p>
-
-        <div className="mt-3 flex flex-wrap gap-1.5">
-          {visibleSkills.map((skill) => (
-            <span
-              key={skill}
-              className="rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-medium text-slate-700"
-            >
-              {skill}
+        {(job.experienceLevel || job.workMode || salaryText) && (
+          <div className="mt-2.5 grid grid-cols-3 items-center gap-1.5 border-y border-slate-100 py-2 text-[11px] font-semibold text-slate-900 tabular-nums">
+            <span className="truncate">{job.experienceYears || job.experienceLevel}</span>
+            <span className="truncate text-center font-medium text-slate-600">
+              {job.workMode}
             </span>
-          ))}
-        </div>
+            <span className="truncate text-right">{salaryText ?? job.jobType}</span>
+          </div>
+        )}
+
+        {descriptionText && (
+          <p className="mt-2.5 line-clamp-3 text-[13px] leading-relaxed text-slate-600">
+            {descriptionText}
+          </p>
+        )}
+
+        {visibleSkills.length > 0 && (
+          <div className="mt-3 flex flex-wrap gap-1.5">
+            {visibleSkills.map((skill) => (
+              <span
+                key={skill}
+                className="rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-medium text-slate-700"
+              >
+                {skill}
+              </span>
+            ))}
+          </div>
+        )}
       </div>
 
       <div className="mt-3.5 flex items-center justify-between border-t border-slate-100 pt-2.5 text-xs">

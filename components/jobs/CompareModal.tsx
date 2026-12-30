@@ -1,94 +1,138 @@
-import { type ReactNode, useEffect, useRef } from 'react';
+import { type ReactNode, useEffect, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
 import { X } from '@phosphor-icons/react';
 import IndustryArtwork from '@/components/jobs/IndustryArtwork';
+import { getCleanPlainSummary } from '@/services/descriptionParser';
+import { getDisplayClientLabel } from '@/services/jobsApi';
 import type { JobListing } from '@/types/job';
 
 interface CompareModalProps {
   open: boolean;
   jobs: JobListing[];
   onClose: () => void;
-  onRemove: (slug: string) => void;
+  onRemove: (id: string) => void;
 }
 
 interface RowDef {
   label: string;
   align?: 'top' | 'middle';
+  isVisible: (jobs: JobListing[]) => boolean;
   render: (job: JobListing) => ReactNode;
 }
 
 const ROWS: readonly RowDef[] = [
   {
+    label: 'Client',
+    align: 'middle',
+    isVisible: (jobs) => jobs.some((job) => Boolean(getDisplayClientLabel(job.client))),
+    render: (job) => getDisplayClientLabel(job.client) || '—',
+  },
+  {
     label: 'Salary',
     align: 'middle',
-    render: (job) => (
-      <span className="font-semibold text-slate-900 tabular-nums">
-        {job.salaryLabel}
-      </span>
-    ),
+    isVisible: (jobs) => jobs.some((job) => Boolean(job.salaryLabel)),
+    render: (job) =>
+      job.salaryLabel ? (
+        <span className="font-semibold text-slate-900 tabular-nums">
+          {job.salaryLabel}
+        </span>
+      ) : (
+        <span className="text-slate-400">—</span>
+      ),
   },
   {
     label: 'Location',
     align: 'middle',
-    render: (job) => (
-      <span>
-        {job.location} · {job.workMode}
-      </span>
-    ),
+    isVisible: (jobs) => jobs.some((job) => Boolean(job.location || job.workMode)),
+    render: (job) => [job.location, job.workMode].filter(Boolean).join(' · ') || '—',
   },
   {
     label: 'Job type',
     align: 'middle',
-    render: (job) => job.jobType,
+    isVisible: (jobs) => jobs.some((job) => Boolean(job.jobType)),
+    render: (job) => job.jobType || '—',
   },
   {
     label: 'Experience',
     align: 'middle',
-    render: (job) => <span className="tabular-nums">{job.experienceYears}</span>,
+    isVisible: (jobs) => jobs.some((job) => Boolean(job.experienceYears)),
+    render: (job) =>
+      job.experienceYears ? (
+        <span className="tabular-nums">{job.experienceYears}</span>
+      ) : (
+        <span className="text-slate-400">—</span>
+      ),
   },
   {
     label: 'Openings',
     align: 'middle',
-    render: (job) => <span className="tabular-nums">{job.openings}</span>,
+    isVisible: (jobs) =>
+      jobs.some((job) => typeof job.openings === 'number' && job.openings > 0),
+    render: (job) =>
+      typeof job.openings === 'number' && job.openings > 0 ? (
+        <span className="tabular-nums">{job.openings}</span>
+      ) : (
+        <span className="text-slate-400">—</span>
+      ),
   },
   {
     label: 'Posted',
     align: 'middle',
-    render: (job) => <span className="text-slate-600">{job.postedAgo}</span>,
+    isVisible: (jobs) => jobs.some((job) => Boolean(job.postedAgo)),
+    render: (job) =>
+      job.postedAgo ? (
+        <span className="text-slate-600">{job.postedAgo}</span>
+      ) : (
+        <span className="text-slate-400">—</span>
+      ),
   },
   {
     label: 'Skills',
-    render: (job) => (
-      <div className="flex flex-wrap gap-1.5">
-        {job.skills.map((skill) => (
-          <span
-            key={skill}
-            className="rounded-md bg-slate-100 px-2 py-0.5 text-xs text-slate-700"
-          >
-            {skill}
-          </span>
-        ))}
-      </div>
-    ),
+    isVisible: (jobs) => jobs.some((job) => job.skills.length > 0),
+    render: (job) =>
+      job.skills.length > 0 ? (
+        <div className="flex flex-wrap gap-1.5">
+          {job.skills.map((skill) => (
+            <span
+              key={skill}
+              className="rounded-md bg-slate-100 px-2 py-0.5 text-xs text-slate-700"
+            >
+              {skill}
+            </span>
+          ))}
+        </div>
+      ) : (
+        <span className="text-slate-400">—</span>
+      ),
   },
   {
     label: 'Overview',
-    render: (job) => (
-      <p className="text-[13px] leading-relaxed text-slate-600">
-        {job.summary}
-      </p>
-    ),
+    isVisible: (jobs) => jobs.some((job) => Boolean(job.summary || job.description)),
+    render: (job) => {
+      const text = job.summary || getCleanPlainSummary(job.description, 260);
+      return text ? (
+        <p className="line-clamp-5 break-words text-[13px] leading-relaxed text-slate-600">
+          {text}
+        </p>
+      ) : (
+        <span className="text-slate-400">—</span>
+      );
+    },
   },
   {
     label: 'Benefits',
-    render: (job) => (
-      <ul className="list-disc space-y-1 pl-4 text-[13px] leading-relaxed text-slate-600 marker:text-slate-400">
-        {job.benefits.map((benefit) => (
-          <li key={benefit}>{benefit}</li>
-        ))}
-      </ul>
-    ),
+    isVisible: (jobs) => jobs.some((job) => (job.benefits?.length ?? 0) > 0),
+    render: (job) =>
+      job.benefits && job.benefits.length > 0 ? (
+        <ul className="list-disc space-y-1 pl-4 text-[13px] leading-relaxed text-slate-600 marker:text-slate-400">
+          {job.benefits.map((benefit) => (
+            <li key={benefit}>{benefit}</li>
+          ))}
+        </ul>
+      ) : (
+        <span className="text-slate-400">—</span>
+      ),
   },
 ];
 
@@ -99,6 +143,10 @@ export default function CompareModal({
   onRemove,
 }: CompareModalProps) {
   const closeButtonRef = useRef<HTMLButtonElement>(null);
+  const visibleRows = useMemo(
+    () => ROWS.filter((row) => row.isVisible(jobs)),
+    [jobs]
+  );
 
   useEffect(() => {
     if (!open) return;
@@ -171,7 +219,6 @@ export default function CompareModal({
         </div>
 
         <div className="jobs-scroll overscroll-contain flex-1 overflow-y-auto">
-          {/* Desktop comparison table (md+) */}
           <table className="hidden w-full table-fixed border-collapse text-left md:table">
             <colgroup>
               <col className="w-[8.5rem]" />
@@ -211,9 +258,11 @@ export default function CompareModal({
                               {job.title}
                             </Link>
                           </h3>
-                          <p className="mt-0.5 truncate text-xs text-slate-500">
-                            {job.department}
-                          </p>
+                          {getDisplayClientLabel(job.client, job.department) && (
+                            <p className="mt-0.5 truncate text-xs text-slate-500">
+                              {getDisplayClientLabel(job.client, job.department)}
+                            </p>
+                          )}
                         </div>
                       </div>
                       <button
@@ -231,7 +280,7 @@ export default function CompareModal({
             </thead>
 
             <tbody className="divide-y divide-slate-200/80">
-              {ROWS.map((row) => {
+              {visibleRows.map((row) => {
                 const vAlign = row.align === 'middle' ? 'align-middle' : 'align-top';
                 return (
                   <tr key={row.label} className="transition-colors hover:bg-slate-50/50">
@@ -255,7 +304,6 @@ export default function CompareModal({
             </tbody>
           </table>
 
-          {/* Mobile hairline comparison (< md) */}
           <div className="md:hidden px-4 py-4">
             <div className={`grid gap-3 pb-4 ${isTwoRoles ? 'grid-cols-2' : 'grid-cols-1'}`}>
               {jobs.map((job) => (
@@ -276,9 +324,11 @@ export default function CompareModal({
                           {job.title}
                         </Link>
                       </h3>
-                      <p className="mt-0.5 truncate text-[11px] text-slate-500">
-                        {job.department}
-                      </p>
+                      {getDisplayClientLabel(job.client, job.department) && (
+                        <p className="mt-0.5 truncate text-[11px] text-slate-500">
+                          {getDisplayClientLabel(job.client, job.department)}
+                        </p>
+                      )}
                     </div>
                   </div>
                   <button
@@ -294,7 +344,7 @@ export default function CompareModal({
             </div>
 
             <div className="divide-y divide-slate-200 border-t border-slate-200">
-              {ROWS.map((row) => {
+              {visibleRows.map((row) => {
                 const stacked =
                   !isTwoRoles ||
                   row.label === 'Overview' ||

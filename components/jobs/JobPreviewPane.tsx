@@ -3,107 +3,153 @@ import { Link } from 'react-router-dom';
 import {
   BookmarkSimple,
   Briefcase,
-  CheckCircle,
   Clock,
   MapPin,
   Scales,
   Users,
 } from '@phosphor-icons/react';
 import IndustryArtwork from '@/components/jobs/IndustryArtwork';
+import JobDescriptionView, {
+  JobDescriptionDotList,
+} from '@/components/jobs/JobDescriptionView';
 import ShareMenu from '@/components/jobs/ShareMenu';
-import { MOCK_JOBS } from '@/data/mockJobs';
-import { getSimilarJobs } from '@/services/jobsApi';
+import { getDisplayClientLabel, getSimilarJobs } from '@/services/jobsApi';
 import type { JobListing } from '@/types/job';
 
 interface JobPreviewPaneProps {
   job: JobListing;
+  allJobs: readonly JobListing[];
   saved?: boolean;
-  onToggleSave?: (slug: string) => void;
+  onToggleSave?: (id: string) => void;
   compared?: boolean;
-  onToggleCompare?: (slug: string) => void;
+  onToggleCompare?: (id: string) => void;
   onSelectSimilar?: (job: JobListing) => void;
+  applied?: boolean;
+  appliedDateLabel?: string | null;
 }
 
 export default function JobPreviewPane({
   job,
+  allJobs,
   saved = false,
   onToggleSave,
   compared = false,
   onToggleCompare,
   onSelectSimilar,
+  applied = false,
+  appliedDateLabel = null,
 }: JobPreviewPaneProps) {
   const similarJobs = useMemo(
-    () => getSimilarJobs(job, MOCK_JOBS, 3),
-    [job]
+    () => getSimilarJobs(job, allJobs, 3),
+    [job, allJobs]
   );
 
+  const labelText = getDisplayClientLabel(job.client, job.department);
+  const hasLocationChip = Boolean(job.location || job.workMode);
+  const locationChipText =
+    job.location && job.workMode
+      ? `${job.location} (${job.workMode})`
+      : job.location || job.workMode;
+  const hasOpenings = typeof job.openings === 'number' && job.openings > 0;
+  const responsibilities = job.responsibilities ?? [];
+  const requirements = job.requirements ?? [];
+  const benefits = job.benefits ?? [];
+
   return (
-    <article className="rounded-3xl border border-slate-200 bg-white text-left shadow-sm">
-      <div className="job-hero-wash rounded-t-3xl border-b p-5 sm:p-6">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <IndustryArtwork
-              department={job.department}
-              title={job.title}
-              size="lg"
-              className="shadow-sm"
-            />
-            <span className="text-xs sm:text-sm font-medium text-blue-700">
-              {job.department}
-            </span>
+    <article className="min-w-0 rounded-3xl border border-slate-200 bg-white text-left shadow-sm">
+      <div className="job-hero-wash rounded-t-3xl border-b p-4 sm:p-6">
+        <div className="flex min-w-0 items-center gap-3.5">
+          <IndustryArtwork
+            department={job.department}
+            title={job.title}
+            size="lg"
+            className="shadow-sm"
+          />
+          <div className="min-w-0 flex-1">
+            <h2 className="break-words text-xl sm:text-2xl lg:text-[26px] font-medium leading-[1.15] tracking-[-0.03em] text-slate-900">
+              {job.title}
+            </h2>
+            {labelText && (
+              <p className="mt-1 truncate text-xs sm:text-sm font-medium text-blue-700">
+                {labelText}
+              </p>
+            )}
           </div>
-
-          <span className="rounded-full border border-slate-200/90 bg-white/90 px-3 py-1 text-xs font-medium text-slate-600 backdrop-blur-sm">
-            Posted {job.postedAgo}
-          </span>
         </div>
 
-        <h2 className="mt-4 text-2xl sm:text-[26px] font-medium leading-[1.15] tracking-[-0.03em] text-slate-900">
-          {job.title}
-        </h2>
-
-        <div className="mt-4 flex flex-wrap gap-2 text-xs text-slate-700">
-          <span className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200/80 bg-white/90 px-2.5 py-1.5">
-            <MapPin size={14} className="text-blue-700" aria-hidden="true" />
-            {job.location} ({job.workMode})
-          </span>
-          <span className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200/80 bg-white/90 px-2.5 py-1.5">
-            <Briefcase size={14} className="text-slate-500" aria-hidden="true" />
-            {job.jobType}
-          </span>
-          <span className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200/80 bg-white/90 px-2.5 py-1.5">
-            <Clock size={14} className="text-slate-500" aria-hidden="true" />
-            {job.experienceYears}
-          </span>
-          <span className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200/80 bg-white/90 px-2.5 py-1.5">
-            <Users size={14} className="text-slate-500" aria-hidden="true" />
-            {job.openings} {job.openings === 1 ? 'opening' : 'openings'}
-          </span>
-          <span className="inline-flex items-center rounded-lg bg-slate-900 px-3 py-1.5 font-semibold text-white tabular-nums">
-            {job.salaryLabel}
-          </span>
-        </div>
+        {(hasLocationChip ||
+          job.jobType ||
+          job.experienceYears ||
+          hasOpenings ||
+          job.salaryLabel) && (
+          <div className="mt-4 flex flex-wrap gap-2 text-xs text-slate-700">
+            {hasLocationChip && (
+              <span className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200/80 bg-white/90 px-2.5 py-1.5">
+                <MapPin size={14} className="shrink-0 text-blue-700" aria-hidden="true" />
+                <span>{locationChipText}</span>
+              </span>
+            )}
+            {job.jobType && (
+              <span className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200/80 bg-white/90 px-2.5 py-1.5">
+                <Briefcase size={14} className="shrink-0 text-slate-500" aria-hidden="true" />
+                <span>{job.jobType}</span>
+              </span>
+            )}
+            {job.experienceYears && (
+              <span className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200/80 bg-white/90 px-2.5 py-1.5">
+                <Clock size={14} className="shrink-0 text-slate-500" aria-hidden="true" />
+                <span>{job.experienceYears}</span>
+              </span>
+            )}
+            {hasOpenings && (
+              <span className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200/80 bg-white/90 px-2.5 py-1.5">
+                <Users size={14} className="shrink-0 text-slate-500" aria-hidden="true" />
+                <span>
+                  {job.openings} {job.openings === 1 ? 'opening' : 'openings'}
+                </span>
+              </span>
+            )}
+            {job.salaryLabel && (
+              <span className="inline-flex items-center rounded-lg bg-slate-900 px-3 py-1.5 font-semibold text-white tabular-nums">
+                {job.salaryLabel}
+              </span>
+            )}
+          </div>
+        )}
 
         <div className="mt-5 flex flex-wrap items-center gap-2.5">
-          <Link
-            to={`/jobs/${job.slug}/apply`}
-            className="fdc-button fdc-submit min-h-[42px] sm:min-h-0"
-          >
-            <span className="fdc-points" aria-hidden="true">
-              {Array.from({ length: 10 }, (_, i) => (
-                <i
-                  key={i}
-                  style={{ '--i': i, left: `${4 + 10 * i}%` } as CSSProperties}
-                />
-              ))}
-            </span>
-            <span className="fdc-inner">Apply</span>
-          </Link>
+          {applied ? (
+            <button
+              type="button"
+              disabled
+              aria-disabled="true"
+              title={appliedDateLabel ? `Applied on ${appliedDateLabel}` : 'Already applied'}
+              className="inline-flex h-10 min-h-[42px] sm:min-h-0 items-center justify-center gap-2 rounded-full border border-slate-200 bg-slate-100 px-7 text-sm font-medium text-slate-500 cursor-not-allowed"
+            >
+              <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-blue-700" />
+              Applied
+            </button>
+          ) : (
+            <Link
+              to={`/jobs/${encodeURIComponent(job.slug)}/apply`}
+              className="fdc-button fdc-submit min-h-[42px] sm:min-h-0"
+            >
+              <span className="fdc-points" aria-hidden="true">
+                {Array.from({ length: 10 }, (_, i) => (
+                  <i
+                    key={i}
+                    style={{ '--i': i, left: `${4 + 10 * i}%` } as CSSProperties}
+                  />
+                ))}
+              </span>
+              <span className="fdc-inner">Apply</span>
+            </Link>
+          )}
 
           <ShareMenu
             title={job.title}
             slug={job.slug}
-            department={job.department}
+            department={labelText}
             location={job.location}
             label="Share"
             buttonClassName="inline-flex min-h-[42px] sm:min-h-0 items-center gap-1.5 rounded-full border border-slate-200/90 bg-white/90 px-4 py-2.5 text-xs font-medium text-slate-700 transition-colors hover:border-slate-400 hover:text-slate-900"
@@ -148,106 +194,83 @@ export default function JobPreviewPane({
               {compared ? 'Added' : 'Compare'}
             </button>
           )}
+
+          {job.postedAgo && (
+            <span className="ml-auto shrink-0 rounded-full border border-slate-200/90 bg-white/90 px-3 py-1 text-xs font-medium text-slate-600 backdrop-blur-sm">
+              Posted {job.postedAgo}
+            </span>
+          )}
         </div>
       </div>
 
-      <div className="space-y-6 p-5 sm:p-6">
-        <section>
-          <h3 className="text-[11px] font-semibold uppercase tracking-[0.12em] text-blue-700">
-            Role Overview
-          </h3>
-          <p className="mt-2 text-sm leading-relaxed text-slate-600">
-            {job.summary}
-          </p>
-        </section>
+      <div className="space-y-6 p-4 sm:p-6">
+        <JobDescriptionView
+          description={job.description}
+          summary={job.summary}
+          jobTitle={job.title}
+        />
 
-        <section className="border-t border-slate-100 pt-5">
-          <h3 className="text-[11px] font-semibold uppercase tracking-[0.12em] text-blue-700">
-            Key Responsibilities
-          </h3>
-          <ul className="mt-3 space-y-2.5">
-            {job.responsibilities.map((item) => (
-              <li
-                key={item}
-                className="flex items-start gap-2.5 text-sm leading-relaxed text-slate-700"
-              >
-                <CheckCircle
-                  size={17}
-                  weight="duotone"
-                  className="mt-0.5 shrink-0 text-blue-700"
-                  aria-hidden="true"
-                />
-                <span>{item}</span>
-              </li>
-            ))}
-          </ul>
-        </section>
+        {responsibilities.length > 0 && (
+          <section className="border-t border-slate-100 pt-5">
+            <h3 className="text-[11px] font-semibold uppercase tracking-[0.12em] text-blue-700">
+              Key Responsibilities
+            </h3>
+            <div className="mt-3">
+              <JobDescriptionDotList items={responsibilities} />
+            </div>
+          </section>
+        )}
 
-        <section className="border-t border-slate-100 pt-5">
-          <h3 className="text-[11px] font-semibold uppercase tracking-[0.12em] text-blue-700">
-            Requirements &amp; Qualifications
-          </h3>
-          <ul className="mt-3 space-y-2.5">
-            {job.requirements.map((req) => (
-              <li
-                key={req}
-                className="flex items-start gap-2.5 text-sm leading-relaxed text-slate-700"
-              >
+        {requirements.length > 0 && (
+          <section className="border-t border-slate-100 pt-5">
+            <h3 className="text-[11px] font-semibold uppercase tracking-[0.12em] text-blue-700">
+              Requirements &amp; Qualifications
+            </h3>
+            <div className="mt-3">
+              <JobDescriptionDotList items={requirements} />
+            </div>
+          </section>
+        )}
+
+        {job.skills.length > 0 && (
+          <section className="border-t border-slate-100 pt-5">
+            <h3 className="text-[11px] font-semibold uppercase tracking-[0.12em] text-blue-700">
+              Core Skills
+            </h3>
+            <div className="mt-2.5 flex flex-wrap gap-2">
+              {job.skills.map((skill) => (
                 <span
-                  aria-hidden="true"
-                  className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-blue-700"
-                />
-                <span>{req}</span>
-              </li>
-            ))}
-          </ul>
-        </section>
+                  key={skill}
+                  className="rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-800"
+                >
+                  {skill}
+                </span>
+              ))}
+            </div>
+          </section>
+        )}
 
-        <section className="border-t border-slate-100 pt-5">
-          <h3 className="text-[11px] font-semibold uppercase tracking-[0.12em] text-blue-700">
-            Core Skills
-          </h3>
-          <div className="mt-2.5 flex flex-wrap gap-2">
-            {job.skills.map((skill) => (
-              <span
-                key={skill}
-                className="rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-800"
-              >
-                {skill}
-              </span>
-            ))}
-          </div>
-        </section>
-
-        <section className="border-t border-slate-100 pt-5">
-          <h3 className="text-[11px] font-semibold uppercase tracking-[0.12em] text-blue-700">
-            Benefits &amp; Highlights
-          </h3>
-          <ul className="mt-3 space-y-2">
-            {job.benefits.map((b) => (
-              <li
-                key={b}
-                className="flex items-start gap-2 text-xs leading-relaxed text-slate-700"
-              >
-                <CheckCircle
-                  size={15}
-                  weight="duotone"
-                  className="mt-0.5 shrink-0 text-blue-700"
-                  aria-hidden="true"
-                />
-                <span>{b}</span>
-              </li>
-            ))}
-          </ul>
-        </section>
+        {benefits.length > 0 && (
+          <section className="border-t border-slate-100 pt-5">
+            <h3 className="text-[11px] font-semibold uppercase tracking-[0.12em] text-blue-700">
+              Benefits &amp; Highlights
+            </h3>
+            <div className="mt-3">
+              <JobDescriptionDotList items={benefits} smallText />
+            </div>
+          </section>
+        )}
 
         {similarJobs.length > 0 && (
           <section className="border-t border-slate-100 pt-5">
             <h3 className="text-[11px] font-semibold uppercase tracking-[0.12em] text-blue-700">
               Similar Roles
             </h3>
-            <div className="mt-3 grid gap-2.5 sm:grid-cols-3">
+            <div className="mt-3 grid gap-2.5 sm:grid-cols-2 md:grid-cols-3">
               {similarJobs.map(({ job: simJob, sharedSkills }) => {
+                const simMeta = [simJob.location, simJob.salaryLabel]
+                  .filter(Boolean)
+                  .join(' · ');
                 const inner = (
                   <>
                     <div className="flex items-center gap-2">
@@ -256,16 +279,18 @@ export default function JobPreviewPane({
                         title={simJob.title}
                         size="xs"
                       />
-                      <span className="truncate text-[10px] font-medium uppercase tracking-wide text-blue-700">
-                        {simJob.workMode}
-                      </span>
+                      {(simJob.workMode || simJob.jobType) && (
+                        <span className="truncate text-[10px] font-medium uppercase tracking-wide text-blue-700">
+                          {simJob.workMode || simJob.jobType}
+                        </span>
+                      )}
                     </div>
-                    <p className="mt-2 line-clamp-2 text-xs font-semibold leading-snug text-slate-900">
+                    <p className="mt-2 line-clamp-2 break-words text-xs font-semibold leading-snug text-slate-900">
                       {simJob.title}
                     </p>
-                    <p className="mt-1 text-[11px] text-slate-500">
-                      {simJob.location} · {simJob.salaryLabel}
-                    </p>
+                    {simMeta && (
+                      <p className="mt-1 truncate text-[11px] text-slate-500">{simMeta}</p>
+                    )}
                     {sharedSkills.length > 0 && (
                       <p className="mt-1.5 text-[10px] font-medium text-blue-700">
                         {sharedSkills.length} shared{' '}
@@ -280,7 +305,7 @@ export default function JobPreviewPane({
                     key={simJob.slug}
                     type="button"
                     onClick={() => onSelectSimilar(simJob)}
-                    className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 text-left transition-colors hover:border-slate-300 hover:bg-blue-50/40"
+                    className="min-w-0 rounded-xl border border-slate-200 bg-slate-50/70 p-3 text-left transition-colors hover:border-slate-300 hover:bg-blue-50/40"
                   >
                     {inner}
                   </button>
@@ -288,7 +313,7 @@ export default function JobPreviewPane({
                   <Link
                     key={simJob.slug}
                     to={`/jobs?job=${encodeURIComponent(simJob.slug)}`}
-                    className="block rounded-xl border border-slate-200 bg-slate-50/70 p-3 text-left transition-colors hover:border-slate-300 hover:bg-blue-50/40"
+                    className="block min-w-0 rounded-xl border border-slate-200 bg-slate-50/70 p-3 text-left transition-colors hover:border-slate-300 hover:bg-blue-50/40"
                   >
                     {inner}
                   </Link>
@@ -301,4 +326,3 @@ export default function JobPreviewPane({
     </article>
   );
 }
-

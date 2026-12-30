@@ -43,7 +43,10 @@ export default function ShareMenu({
       ? `${window.location.origin}/jobs?job=${encodeURIComponent(slug)}`
       : `https://careerpageconsulting.com/jobs?job=${encodeURIComponent(slug)}`;
 
-  const shareText = `Check out this opening at Careerpage Consulting: ${title} (${location} · ${department})`;
+  const meta = [location, department].filter(Boolean).join(' · ');
+  const shareText = meta
+    ? `Check out this opening at Careerpage Consulting: ${title} (${meta})`
+    : `Check out this opening at Careerpage Consulting: ${title}`;
   const fullMessage = `${shareText}\n${shareUrl}`;
 
   const encodedUrl = encodeURIComponent(shareUrl);

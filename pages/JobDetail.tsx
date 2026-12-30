@@ -13,10 +13,11 @@ import CompareBar from '@/components/jobs/CompareBar';
 import CompareModal from '@/components/jobs/CompareModal';
 import IndustryArtwork from '@/components/jobs/IndustryArtwork';
 import JobCard from '@/components/jobs/JobCard';
+import JobDescriptionView from '@/components/jobs/JobDescriptionView';
 import ShareMenu from '@/components/jobs/ShareMenu';
 import { MOCK_JOBS } from '@/data/mockJobs';
 import { useJobLists } from '@/hooks/useJobLists';
-import { getSimilarJobs } from '@/services/jobsApi';
+import { getDisplayClientLabel, getSimilarJobs } from '@/services/jobsApi';
 import type { JobListing } from '@/types/job';
 
 const HIRING_STEPS = [
@@ -31,7 +32,7 @@ function buildJobPostingSchema(job: JobListing) {
     '@context': 'https://schema.org/',
     '@type': 'JobPosting',
     title: job.title,
-    description: `${job.summary} Responsibilities: ${job.responsibilities.join(' ')}`,
+    description: `${job.summary ?? job.description ?? ''} Responsibilities: ${(job.responsibilities ?? []).join(' ')}`,
     datePosted: job.postedDateIso,
     validThrough: job.validThroughIso,
     employmentType: job.jobType.toUpperCase().replace('-', '_'),
@@ -202,7 +203,7 @@ export default function JobDetail() {
           <ShareMenu
             title={job.title}
             slug={job.slug}
-            department={job.department}
+            department={getDisplayClientLabel(job.client, job.department)}
             location={job.location}
             label="Share Role"
           />
@@ -247,21 +248,18 @@ export default function JobDetail() {
 
       <div className="mt-12 grid gap-10 lg:grid-cols-12 lg:items-start">
         <div className="lg:col-span-8 space-y-10">
-          <section className="space-y-3">
-            <h2 className="text-2xl font-medium tracking-[-0.025em] text-slate-900">
-              Role Overview
-            </h2>
-            <p className="text-base leading-relaxed text-slate-600">
-              {job.summary}
-            </p>
-          </section>
+          <JobDescriptionView
+            description={job.description}
+            summary={job.summary}
+            jobTitle={job.title}
+          />
 
           <section className="border-t border-slate-200 pt-9 space-y-5">
             <h2 className="text-2xl font-medium tracking-[-0.025em] text-slate-900">
               Key Responsibilities
             </h2>
             <ul className="space-y-3.5">
-              {job.responsibilities.map((item) => (
+              {(job.responsibilities ?? []).map((item) => (
                 <li
                   key={item}
                   className="flex items-start gap-3 text-[15px] leading-relaxed text-slate-700"
@@ -283,7 +281,7 @@ export default function JobDetail() {
               Requirements &amp; Qualifications
             </h2>
             <ul className="space-y-3.5">
-              {job.requirements.map((req) => (
+              {(job.requirements ?? []).map((req) => (
                 <li
                   key={req}
                   className="flex items-start gap-3 text-[15px] leading-relaxed text-slate-700"
@@ -369,7 +367,7 @@ export default function JobDetail() {
                 Benefits &amp; Highlights
               </p>
               <ul className="space-y-2.5 text-xs leading-relaxed text-slate-700">
-                {job.benefits.map((b) => (
+                {(job.benefits ?? []).map((b) => (
                   <li key={b} className="flex items-start gap-2">
                     <CheckCircle
                       size={15}
@@ -400,7 +398,7 @@ export default function JobDetail() {
               Similar <span className="job-gradient">roles</span>
             </h2>
             <Link
-              to={`/jobs?department=${encodeURIComponent(job.department)}`}
+              to={`/jobs?department=${encodeURIComponent(job.department ?? '')}`}
               className="text-sm font-medium text-blue-700 hover:text-black transition-colors"
             >
               View all
