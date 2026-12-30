@@ -2,6 +2,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
+const { Transform } = require('node:stream');
 
 const DEFAULT_BASE_URL = 'https://recruitintell.co.in';
 const MAX_PAGE_SIZE = 50;
@@ -195,33 +196,24 @@ async function readJsonSafe(response) {
   }
 }
 
-function readRawBodyWithLimit(req, maxBytes) {
-  return new Promise((resolve, reject) => {
-    const chunks = [];
-    let total = 0;
-    let settled = false;
-
-    const finish = (fn, value) => {
-      if (settled) return;
-      settled = true;
-      fn(value);
-    };
-
-    req.on('data', (chunk) => {
-      const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
-      total += buf.length;
-      if (total > maxBytes) {
-        const err = new Error('Payload exceeds maximum upload size.');
-        err.code = 'PAYLOAD_TOO_LARGE';
-        finish(reject, err);
-        return;
-      }
-      chunks.push(buf);
-    });
-
-    req.on('end', () => finish(resolve, Buffer.concat(chunks)));
-    req.on('error', (err) => finish(reject, err));
-  });
+function createByteLimitStream(maxBytes, onLimitExceeded) {
+  let total = 0;
+  return {
+    stream: new Transform({
+      transform(chunk, _encoding, callback) {
+        total += chunk.length;
+        if (total > maxBytes) {
+          onLimitExceeded();
+          const err = new Error('Payload exceeds maximum upload size.');
+          err.code = 'PAYLOAD_TOO_LARGE';
+          callback(err);
+          return;
+        }
+        callback(null, chunk);
+      },
+    }),
+    getBytes: () => total,
+  };
 }
 
 function ensureConfigured(res, config, emptyPayload) {
@@ -441,42 +433,80 @@ async function handleApply(req, res, env = process.env) {
     return;
   }
 
-  const contentLengthHeader = Number(req.headers['content-length']);
-  if (Number.isFinite(contentLengthHeader) && contentLengthHeader > MAX_APPLY_BYTES) {
+  const contentLengthRaw = req.headers['content-length'];
+  const contentLengthHeader = Number(contentLengthRaw);
+  const hasValidContentLength =
+    typeof contentLengthRaw === 'string' &&
+    /^\d+$/.test(contentLengthRaw.trim()) &&
+    Number.isFinite(contentLengthHeader) &&
+    contentLengthHeader >= 0;
+
+  if (hasValidContentLength && contentLengthHeader > MAX_APPLY_BYTES) {
     sendJson(res, 413, { detail: 'Resume file must be 5 MB or smaller.' });
     return;
   }
 
-  let bodyBuffer;
-  try {
-    bodyBuffer = await readRawBodyWithLimit(req, MAX_APPLY_BYTES);
-  } catch (err) {
-    if (err && err.code === 'PAYLOAD_TOO_LARGE') {
-      sendJson(res, 413, { detail: 'Resume file must be 5 MB or smaller.' });
-      return;
-    }
+  // Fail fast if a runtime already drained the request stream before reaching us.
+  const prebufferedBody = Buffer.isBuffer(req.body) ? req.body : null;
+  if (prebufferedBody && prebufferedBody.length > MAX_APPLY_BYTES) {
+    sendJson(res, 413, { detail: 'Resume file must be 5 MB or smaller.' });
+    return;
+  }
+  if (!prebufferedBody && req.readableEnded) {
     sendJson(res, 400, { detail: 'Could not read application upload.' });
     return;
   }
 
   const upstreamUrl = `${config.baseUrl}/api/public/careers/apply`;
+  const upstreamHeaders = {
+    'X-API-Key': config.apiKey,
+    'Content-Type': contentType,
+    Accept: 'application/json',
+  };
 
+  let limitExceeded = false;
+  let byteCounter = null;
+  let upstreamBody;
+  let useDuplex = false;
+
+  if (prebufferedBody) {
+    upstreamBody = prebufferedBody;
+    upstreamHeaders['Content-Length'] = String(prebufferedBody.length);
+  } else {
+    byteCounter = createByteLimitStream(MAX_APPLY_BYTES, () => {
+      limitExceeded = true;
+    });
+    req.on('error', (err) => {
+      if (!byteCounter.stream.destroyed) byteCounter.stream.destroy(err);
+    });
+    req.pipe(byteCounter.stream);
+    upstreamBody = byteCounter.stream;
+    useDuplex = true;
+    if (hasValidContentLength) {
+      upstreamHeaders['Content-Length'] = String(contentLengthHeader);
+    }
+  }
+
+  const startedAt = Date.now();
   try {
-    const upstream = await fetchWithTimeout(
-      upstreamUrl,
-      {
-        method: 'POST',
-        headers: {
-          'X-API-Key': config.apiKey,
-          'Content-Type': contentType,
-          Accept: 'application/json',
-        },
-        body: bodyBuffer,
-      },
-      APPLY_TIMEOUT_MS
-    );
+    const fetchOptions = {
+      method: 'POST',
+      headers: upstreamHeaders,
+      body: upstreamBody,
+    };
+    if (useDuplex) fetchOptions.duplex = 'half';
+
+    const upstream = await fetchWithTimeout(upstreamUrl, fetchOptions, APPLY_TIMEOUT_MS);
 
     const data = await readJsonSafe(upstream);
+    const bytesSent = prebufferedBody
+      ? prebufferedBody.length
+      : byteCounter
+        ? byteCounter.getBytes()
+        : 0;
+    console.info(
+      `[careers-proxy] POST /apply -> ${upstream.status} in ${Date.now() - startedAt}ms (${bytesSent} bytes)`
+    );
 
     if (upstream.status === 401 || upstream.status === 503) {
       console.error(`[careers-proxy] Upstream apply returned ${upstream.status}.`);
@@ -501,7 +531,23 @@ async function handleApply(req, res, env = process.env) {
       data || { detail: upstream.ok ? 'Application received.' : 'Could not submit application.' }
     );
   } catch (err) {
-    console.error('[careers-proxy] Failed to reach apply upstream:', err?.name || 'Error');
+    if (byteCounter) {
+      if (typeof req.unpipe === 'function') req.unpipe(byteCounter.stream);
+      if (!byteCounter.stream.destroyed) byteCounter.stream.destroy();
+    }
+    if (
+      limitExceeded ||
+      err?.code === 'PAYLOAD_TOO_LARGE' ||
+      err?.cause?.code === 'PAYLOAD_TOO_LARGE'
+    ) {
+      if (typeof req.resume === 'function' && !req.destroyed) req.resume();
+      sendJson(res, 413, { detail: 'Resume file must be 5 MB or smaller.' });
+      return;
+    }
+    console.error(
+      `[careers-proxy] Failed to reach apply upstream after ${Date.now() - startedAt}ms:`,
+      err?.name || 'Error'
+    );
     sendJson(res, 502, { detail: 'Could not submit application right now.' });
   }
 }

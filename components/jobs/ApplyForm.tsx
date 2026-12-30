@@ -1179,7 +1179,11 @@ export default function ApplyForm({ job, onDone, onSubmitted }: ApplyFormProps) 
       {/* Footer action strip */}
       <div className="flex flex-col-reverse gap-3 border-t border-slate-200/80 bg-slate-50/60 px-5 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:px-7">
         <div className="text-xs text-slate-500">
-          {submitAttempted && errorCount > 0 ? (
+          {submitting ? (
+            <span role="status" aria-live="polite" className="text-slate-600">
+              Uploading resume &amp; saving your application...
+            </span>
+          ) : submitAttempted && errorCount > 0 ? (
             <p role="alert" className="font-medium text-red-600 tabular-nums">
               Please check {errorCount}{' '}
               {errorCount === 1 ? 'highlighted field' : 'highlighted fields'} above.

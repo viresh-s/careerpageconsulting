@@ -1,5 +1,6 @@
 {
   "outputDirectory": "dist",
+  "regions": ["bom1"],
   "rewrites": [
     { "source": "/:path*/styles.css", "destination": "/styles.css" },
     { "source": "/:path*/main.js", "destination": "/main.js" },
